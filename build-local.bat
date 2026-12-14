@@ -19,9 +19,14 @@ if not defined MSBUILD (
 
 set "ROOT=%~dp0"
 
+rem Version stamped into the binaries (CI sets APPVEYOR_BUILD_VERSION; locally it comes from local-version.txt)
+if not defined APPVEYOR_BUILD_VERSION if exist "%ROOT%local-version.txt" set /p APPVEYOR_BUILD_VERSION=<"%ROOT%local-version.txt"
+if not defined APPVEYOR_BUILD_VERSION set "APPVEYOR_BUILD_VERSION=1.0.0.0"
+echo Version: %APPVEYOR_BUILD_VERSION%
+
 for %%p in (HidHideCLI HidHideClient) do (
     echo === Building %%p ^(%CONFIG% %PLATFORM% %TOOLSET%^) ===
-    "%MSBUILD%" "%ROOT%%%p\%%p.vcxproj" /p:Configuration=%CONFIG% /p:Platform=%PLATFORM% /p:PlatformToolset=%TOOLSET% /p:SolutionDir="%ROOT%\" /m /nologo /v:m
+    "%MSBUILD%" "%ROOT%%%p\%%p.vcxproj" /p:Configuration=%CONFIG% /p:Platform=%PLATFORM% /p:PlatformToolset=%TOOLSET% /p:SolutionDir="%ROOT%\" /t:Rebuild /m /nologo /v:m
     if errorlevel 1 (
         echo Build of %%p failed.
         exit /b 1
