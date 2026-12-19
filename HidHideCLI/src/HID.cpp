@@ -155,8 +155,19 @@ namespace
         return (Trim(buffer.data()));
     }
 
+    // Get the container id of a device node; returns GUID_NULL when the property isn't available
+    GUID DevNodeContainerId(_In_ DEVINST devInst)
+    {
+        DEVPROPTYPE devPropType{};
+        GUID        containerId{};
+        ULONG       size{ sizeof(containerId) };
+        if ((CR_SUCCESS != ::CM_Get_DevNode_PropertyW(devInst, &DEVPKEY_Device_ContainerId, &devPropType, reinterpret_cast<PBYTE>(&containerId), &size, 0)) || (DEVPROP_TYPE_GUID != devPropType)) return (GUID_NULL);
+        return (containerId);
+    }
+
     // Get the product name as reported by the bus (USB iProduct string)
     // The HID device node itself typically doesn't carry this property, hence walk up the parents, stopping at the base container device
+    // For a stand-alone device (no base container) keep walking while the parent belongs to the same physical device (same container id)
     // Note that this property is cached by PnP and remains available while the device is cloaked or opened exclusively
     std::wstring BusReportedName(_In_ DeviceInstancePath const& deviceInstancePath, _In_ DeviceInstancePath const& baseContainerDeviceInstancePath)
     {
@@ -164,17 +175,25 @@ namespace
         DEVINST devInst{};
         if (CR_SUCCESS != ::CM_Locate_DevNodeW(&devInst, const_cast<DEVINSTID_W>(deviceInstancePath.c_str()), CM_LOCATE_DEVNODE_PHANTOM)) return (std::wstring{});
 
+        auto const containerId{ DevNodeContainerId(devInst) };
         constexpr size_t maxLevels{ 4 };
         for (size_t level{}; (level < maxLevels); level++)
         {
             if (auto const name{ DevNodeStringProperty(devInst, DEVPKEY_Device_BusReportedDeviceDesc) }; !GenericName(name)) return (name);
 
-            // Stop when the base container device (or the top of a stand-alone device) has been examined
-            auto const instanceId{ DevNodeStringProperty(devInst, DEVPKEY_Device_InstanceId) };
-            if (baseContainerDeviceInstancePath.empty() ? (0 < level) : (0 == ::_wcsicmp(instanceId.c_str(), baseContainerDeviceInstancePath.c_str()))) break;
+            // Stop when the base container device has been examined
+            if (!baseContainerDeviceInstancePath.empty())
+            {
+                auto const instanceId{ DevNodeStringProperty(devInst, DEVPKEY_Device_InstanceId) };
+                if (0 == ::_wcsicmp(instanceId.c_str(), baseContainerDeviceInstancePath.c_str())) break;
+            }
 
             DEVINST devInstParent{};
             if (CR_SUCCESS != ::CM_Get_Parent(&devInstParent, devInst, 0)) break;
+
+            // Stop at the top of a stand-alone device, i.e. when the parent belongs to another physical device (e.g. a USB hub or the computer itself)
+            // Without a container id fall back to examining just the first parent
+            if (baseContainerDeviceInstancePath.empty() && ((GUID_NULL == containerId) ? (0 < level) : (containerId != DevNodeContainerId(devInstParent)))) break;
             devInst = devInstParent;
         }
         return (std::wstring{});
@@ -495,7 +514,7 @@ namespace
     }
 
     // Merge the best available name of a single device into the model information
-    // Preference: vendor + product (device could be opened), Game Controllers panel name, bus reported name
+    // Preference: vendor + product (device could be opened), Game Controllers panel name, bus reported name, vendor only
     void MergeDeviceName(_Inout_ std::vector<std::wstring>& model, _In_ HidHide::HidDeviceInformation const& hidDeviceInformation)
     {
         TRACE_ALWAYS(L"");
@@ -511,6 +530,10 @@ namespace
         else if (!hidDeviceInformation.busReportedName.empty())
         {
             MergeModelInformation(model, hidDeviceInformation.busReportedName);
+        }
+        else if (!GenericName(hidDeviceInformation.vendor))
+        {
+            MergeModelInformation(model, hidDeviceInformation.vendor);
         }
     }
 
@@ -536,12 +559,23 @@ namespace
             withIds.emplace(std::make_pair(name, entry.second));
         }
 
+        // Reserve all names in use so that a generated name never equals the name of another entry
+        std::set<std::wstring> used;
+        for (auto const& entry : withIds) used.emplace(entry.first);
+
         HidHide::FriendlyNamesAndHidDeviceInformation result;
         std::map<std::wstring, size_t> sequence;
         for (auto const& entry : withIds)
         {
             auto name{ entry.first };
-            if (1 < withIds.count(entry.first)) name += L" #" + std::to_wstring(++sequence[entry.first]);
+            if (1 < withIds.count(entry.first))
+            {
+                do
+                {
+                    name = entry.first + L" #" + std::to_wstring(++sequence[entry.first]);
+                } while (std::end(used) != used.find(name));
+                used.emplace(name);
+            }
             result.emplace(std::make_pair(name, entry.second));
         }
         return (result);
