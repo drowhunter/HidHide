@@ -199,21 +199,43 @@ namespace
         return (std::wstring{});
     }
 
-    // Extract the "VID_xxxx&PID_xxxx" part of a device instance path; returns an empty string when not present
+    // Is the part of the string at the offset given made up of hexadecimal digits only
+    bool HexDigits(_In_ std::wstring const& value, _In_ size_t offset, _In_ size_t count)
+    {
+        if ((offset + count) > value.size()) return (false);
+        return (std::all_of(std::begin(value) + offset, std::begin(value) + offset + count, [](wchar_t c) { return (0 != std::iswxdigit(c)); }));
+    }
+
+    // Extract the vendor and product id of a device instance path as "VID_xxxx&PID_xxxx"; returns an empty string when not present
+    // Besides the USB form "VID_xxxx&PID_xxxx" the Bluetooth forms "VID&ssssxxxx_PID&xxxx" (classic) and "VID&ssxxxx_PID&xxxx" (LE) are recognized,
+    // where the leading digits denote the source of the vendor id
     std::wstring VendorProductId(_In_ DeviceInstancePath const& deviceInstancePath)
     {
         std::wstring upper{ deviceInstancePath };
         std::transform(std::begin(upper), std::end(upper), std::begin(upper), [](wchar_t c) { return (static_cast<wchar_t>(std::towupper(c))); });
-        auto const vid{ upper.find(L"VID_") };
-        if (std::wstring::npos == vid) return (std::wstring{});
-        constexpr size_t length{ 17 }; // VID_xxxx&PID_xxxx
-        if (((vid + length) > upper.size()) || (0 != upper.compare(vid + 8, 5, L"&PID_"))) return (std::wstring{});
-        auto const result{ upper.substr(vid, length) };
-        for (auto const offset : { 4, 5, 6, 7, 13, 14, 15, 16 })
+
+        // USB form
+        if (auto const vid{ upper.find(L"VID_") }; (std::wstring::npos != vid))
         {
-            if (0 == std::iswxdigit(result[offset])) return (std::wstring{});
+            constexpr size_t length{ 17 }; // VID_xxxx&PID_xxxx
+            if (((vid + length) > upper.size()) || (0 != upper.compare(vid + 8, 5, L"&PID_"))) return (std::wstring{});
+            auto const result{ upper.substr(vid, length) };
+            if (!HexDigits(result, 4, 4) || !HexDigits(result, 13, 4)) return (std::wstring{});
+            return (result);
         }
-        return (result);
+
+        // Bluetooth forms
+        if (auto const vid{ upper.find(L"VID&") }; (std::wstring::npos != vid))
+        {
+            auto const pid{ upper.find(L"_PID&", vid) };
+            if (std::wstring::npos == pid) return (std::wstring{});
+            auto const vidDigits{ pid - (vid + 4) };
+            if (((6 != vidDigits) && (8 != vidDigits)) || !HexDigits(upper, (vid + 4), vidDigits) || !HexDigits(upper, (pid + 5), 4)) return (std::wstring{});
+            if ((pid + 9 < upper.size()) && (0 != std::iswxdigit(upper[pid + 9]))) return (std::wstring{});
+            return (L"VID_" + upper.substr(pid - 4, 4) + L"&PID_" + upper.substr(pid + 5, 4));
+        }
+
+        return (std::wstring{});
     }
 
     // Get the name shown in the Game Controllers control panel (joy.cpl), as registered by DirectInput for the vendor and product id
@@ -514,13 +536,18 @@ namespace
     }
 
     // Merge the best available name of a single device into the model information
-    // Preference: vendor + product (device could be opened), Game Controllers panel name, bus reported name, vendor only
+    // The vendor (when known) comes first, followed by the best product name
+    // Product name preference: product (device could be opened), Game Controllers panel name, bus reported name
     void MergeDeviceName(_Inout_ std::vector<std::wstring>& model, _In_ HidHide::HidDeviceInformation const& hidDeviceInformation)
     {
         TRACE_ALWAYS(L"");
-        if (!GenericName(hidDeviceInformation.product))
+        if (!GenericName(hidDeviceInformation.vendor))
         {
             MergeModelInformation(model, hidDeviceInformation.vendor);
+        }
+
+        if (!GenericName(hidDeviceInformation.product))
+        {
             MergeModelInformation(model, hidDeviceInformation.product);
         }
         else if (!hidDeviceInformation.gameControllerPanelName.empty())
@@ -530,10 +557,6 @@ namespace
         else if (!hidDeviceInformation.busReportedName.empty())
         {
             MergeModelInformation(model, hidDeviceInformation.busReportedName);
-        }
-        else if (!GenericName(hidDeviceInformation.vendor))
-        {
-            MergeModelInformation(model, hidDeviceInformation.vendor);
         }
     }
 
