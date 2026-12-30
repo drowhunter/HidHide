@@ -75,26 +75,14 @@ namespace HidHide
         if (hidden) group.hiddenPaths = group.deviceInstancePaths; else group.hiddenPaths.clear();
     }
 
-    HiddenState GroupDeviceHiddenState(DeviceGroup const& group, DevicePaths const& device)
-    {
-        auto anyHidden{ false };
-        auto anyShown{ false };
-        for (auto const& path : device.children)
-        {
-            if (0 == group.deviceInstancePaths.count(path)) continue;
-            if (0 != group.hiddenPaths.count(path)) anyHidden = true; else anyShown = true;
-        }
-        return (CombinedState(anyHidden, anyShown));
-    }
-
-    HiddenState GroupHiddenState(DeviceGroup const& group, std::vector<DevicePaths> const& devices)
+    HiddenState GroupHiddenState(DeviceGroup const& group, std::vector<DevicePaths> const& devices, std::set<std::wstring> const& blacklist)
     {
         auto anyHidden{ false };
         auto anyShown{ false };
         for (auto const& device : devices)
         {
             if (!GroupContainsDevice(group, device)) continue;
-            auto const state{ GroupDeviceHiddenState(group, device) };
+            auto const state{ DeviceHiddenState(device, blacklist) };
             if (HiddenState::NONE != state) anyHidden = true;
             if (HiddenState::ALL  != state) anyShown  = true;
         }

@@ -35,23 +35,22 @@ TEST(DeviceGroups, HideGroup_onlyAffectsItsDevices)
     EXPECT_EQ((std::set<std::wstring>{ L"HID\\MOUSE", L"HID\\UNKNOWN" }), blacklist);
 }
 
-TEST(DeviceGroups, GroupHiddenState_followsItsReferences)
+TEST(DeviceGroups, GroupHiddenState_followsTheActualState)
 {
-    auto group{ RacingGroup() };
-    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(group, AllDevices));
-    group.hiddenPaths = { L"HID\\WHEEL1" };
-    EXPECT_EQ(HiddenState::SOME, GroupDeviceHiddenState(group, Wheel));
-    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices));
-    group.hiddenPaths = Wheel.children;
-    EXPECT_EQ(HiddenState::ALL, GroupDeviceHiddenState(group, Wheel));
-    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices));
-    SetGroupHidden(group, true);
-    EXPECT_EQ(HiddenState::ALL, GroupHiddenState(group, AllDevices));
+    auto const group{ RacingGroup() };
+    std::set<std::wstring> blacklist;
+    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(group, AllDevices, blacklist));
+    blacklist.emplace(L"HID\\WHEEL1");
+    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices, blacklist));
+    HideDevice(Wheel, blacklist);
+    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices, blacklist));
+    HideDevice(Pad, blacklist);
+    EXPECT_EQ(HiddenState::ALL, GroupHiddenState(group, AllDevices, blacklist));
 }
 
 TEST(DeviceGroups, GroupHiddenState_emptyGroup)
 {
-    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(DeviceGroup{ L"Empty", {}, {} }, AllDevices));
+    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(DeviceGroup{ L"Empty", {}, {} }, AllDevices, { L"USB\\WHEEL" }));
 }
 
 TEST(DeviceGroups, SharedDevice_isHiddenOnlyWhenNoGroupShowsIt)
@@ -64,8 +63,8 @@ TEST(DeviceGroups, SharedDevice_isHiddenOnlyWhenNoGroupShowsIt)
     ApplyGroups(groups, AllDevices, blacklist);
     EXPECT_EQ(HiddenState::ALL, DeviceHiddenState(Wheel, blacklist));
     EXPECT_EQ(HiddenState::NONE, DeviceHiddenState(Pad, blacklist));
-    EXPECT_EQ(HiddenState::ALL, GroupHiddenState(groups[0], AllDevices));
-    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(groups[1], AllDevices));
+    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(groups[0], AllDevices, blacklist));
+    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(groups[1], AllDevices, blacklist));
 
     // The outcome is consistent so the groups are free to differ
     EXPECT_FALSE(ReconcileGroups(groups, AllDevices, blacklist));
@@ -106,7 +105,7 @@ TEST(DeviceGroups, AddDevice_adoptsItsCurrentState)
     AddDeviceToGroup(groups[0], Pad, blacklist);
     ApplyGroups(groups, AllDevices, blacklist);
     EXPECT_EQ(before, blacklist);
-    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(groups[0], AllDevices));
+    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(groups[0], AllDevices, blacklist));
 }
 
 TEST(DeviceGroups, Reconcile_appliesOtherChangesToAllGroups)
@@ -116,13 +115,13 @@ TEST(DeviceGroups, Reconcile_appliesOtherChangesToAllGroups)
     std::set<std::wstring> blacklist;
     HideDevice(Pad, blacklist);
     EXPECT_TRUE(ReconcileGroups(groups, AllDevices, blacklist));
-    EXPECT_EQ(HiddenState::ALL, GroupHiddenState(groups[1], AllDevices));
-    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(groups[0], AllDevices));
+    EXPECT_EQ(HiddenState::ALL, GroupHiddenState(groups[1], AllDevices, blacklist));
+    EXPECT_EQ(HiddenState::SOME, GroupHiddenState(groups[0], AllDevices, blacklist));
     EXPECT_FALSE(ReconcileGroups(groups, AllDevices, blacklist));
 
     ShowDevice(Pad, blacklist);
     EXPECT_TRUE(ReconcileGroups(groups, AllDevices, blacklist));
-    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(groups[0], AllDevices));
+    EXPECT_EQ(HiddenState::NONE, GroupHiddenState(groups[0], AllDevices, blacklist));
 }
 
 TEST(DeviceGroups, DeviceHiddenState_containerOrXusbHidesTheWholeDevice)
