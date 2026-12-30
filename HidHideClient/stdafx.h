@@ -87,6 +87,7 @@ __inline bool operator<(REFGUID lhs, REFGUID rhs) noexcept
 #include <cwctype>
 #include <map>
 #include <memory>
+#include <optional>
 #include <filesystem>
 #include <functional>
 #include <iostream>

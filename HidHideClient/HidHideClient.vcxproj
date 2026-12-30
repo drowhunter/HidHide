@@ -361,6 +361,10 @@
     <ClInclude Include="..\HidHideCLI\src\Volume.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="src\BlacklistDlg.h" />
+    <ClInclude Include="src\DeviceGroups.h" />
+    <ClInclude Include="src\DeviceGroupStorage.h" />
+    <ClInclude Include="src\GroupNameDlg.h" />
+    <ClInclude Include="src\GroupTabCtrl.h" />
     <ClInclude Include="src\HidHideClient.h" />
     <ClInclude Include="src\HidHideClientDlg.h" />
     <ClInclude Include="src\IDropTarget.h" />
@@ -379,6 +383,12 @@
     <ClCompile Include="..\HidHideCLI\src\Utils.cpp" />
     <ClCompile Include="..\HidHideCLI\src\Volume.cpp" />
     <ClCompile Include="src\BlacklistDlg.cpp" />
+    <ClCompile Include="src\DeviceGroups.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\DeviceGroupStorage.cpp" />
+    <ClCompile Include="src\GroupNameDlg.cpp" />
+    <ClCompile Include="src\GroupTabCtrl.cpp" />
     <ClCompile Include="src\HidHideClient.cpp" />
     <ClCompile Include="src\HidHideClientDlg.cpp" />
     <ClCompile Include="src\WhitelistDlg.cpp" />
@@ -393,9 +403,9 @@
   </ItemGroup>
   <ItemGroup>
     <Image Include="src\Application.ico" />
-    <Image Include="src\LockBlank.ico" />
-    <Image Include="src\LockOff.ico" />
-    <Image Include="src\LockOn.ico" />
+    <Image Include="src\EyeBlank.ico" />
+    <Image Include="src\EyeOpen.ico" />
+    <Image Include="src\EyeClosed.ico" />
   </ItemGroup>
   <ItemGroup>
     <None Include="HidHideClient.wprp">

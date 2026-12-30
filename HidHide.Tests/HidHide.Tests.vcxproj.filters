@@ -7,10 +7,19 @@
     <Filter Include="Source Files\CLI">
       <UniqueIdentifier>{8b9e3f2a-1c4d-4e5f-9a8b-7c6d5e4f3a2b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Client">
+      <UniqueIdentifier>{2d0c7e51-93b6-4f0e-8a54-6b1f0c9d7e38}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="cli_parsing_tests.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="device_groups_tests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\HidHideClient\src\DeviceGroups.cpp">
+      <Filter>Source Files\Client</Filter>
     </ClCompile>
     <ClCompile Include="ioctl_contract_tests.cpp">
       <Filter>Source Files</Filter>

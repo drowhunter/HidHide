@@ -5,6 +5,8 @@
 #include "IDropTarget.h"
 #include "BlacklistDlg.h"
 #include "WhitelistDlg.h"
+#include "DeviceGroups.h"
+#include "GroupTabCtrl.h"
 
 class CHidHideClientDlg : public CDialogEx, public HidHide::IDropTarget
 {
@@ -21,6 +23,37 @@ public:
 
     // Allow child dialogs access to the shared filter driver proxy
     HidHide::FilterDriverProxy& FilterDriverProxy() noexcept;
+
+    // The device groups
+    HidHide::DeviceGroups const& Groups() const noexcept;
+
+    // Ask for a name and create a new group, optionally with a first device in it
+    void CreateGroup(_In_opt_ HidHide::DevicePaths const* device);
+
+    // Ask for a new name for the group
+    void RenameGroup(_In_ size_t groupIndex);
+
+    // Ask for confirmation and delete the group; devices that are in other groups follow these, and all others stay as they are
+    void DeleteGroup(_In_ size_t groupIndex);
+
+    // Add the device to the group or remove it
+    void SetGroupMembership(_In_ size_t groupIndex, _In_ HidHide::DevicePaths const& device, _In_ bool member);
+
+    // Let the group hide or show all of its devices
+    void SetGroupHidden(_In_ size_t groupIndex, _In_ bool hidden);
+
+    // Update the groups after a device is hidden or shown by other means
+    void ReconcileGroups();
+
+    // Let the group tabs reflect the group names and whether the groups are hidden
+    void UpdateGroupTabs();
+
+    // Highlight the tab at the screen coordinates when a device can be dropped on it; returns false when it can't
+    bool HighlightDropTab(_In_ CPoint point);
+    void ClearDropTab();
+
+    // Add the device to the group whose tab is at the screen coordinates, or to a new group when dropped on the plus tab
+    void DropDevice(_In_ HidHide::DevicePaths const& device, _In_ CPoint point);
 
 private:
 
@@ -70,6 +103,24 @@ private:
     enum { IDD = IDD_DIALOG_APPLICATION };
 #endif
 
+    // Tab indexes; the groups are followed by the plus tab
+    static constexpr int TabApplications{ 0 };
+    static constexpr int TabDevices     { 1 };
+    static constexpr int TabFirstGroup  { 2 };
+    int TabPlus() const noexcept;
+
+    // Save the groups, and hide the devices that aren't shown by any of their groups
+    void ApplyGroups();
+
+    // Is it a tab on which a device can be dropped?
+    bool IsDropTab(_In_ int tabIndex) const noexcept;
+
+    // Select the tab and show its content
+    void SelectTab(_In_ int tabIndex);
+
+    // User Message for a click on the plus tab
+    LRESULT OnUserMessageCreateGroup(_In_ WPARAM wParam, _In_ LPARAM lParam);
+
     // Update visibility of tab dialogs based on the currently selected tab
     void ResyncTabDialogVisibilityState();
 
@@ -81,12 +132,16 @@ private:
     // Acquire exclusive access to the filter driver
     std::unique_ptr<HidHide::FilterDriverProxy> m_FilterDriverProxy;
 
+    // The device groups, and the tab shown
+    HidHide::DeviceGroups m_DeviceGroups;
+    int                   m_CurrentTab;
+
     // Drop file support
     CDropTarget m_DropTarget;
 
     // Controls
     HICON         m_hIcon;
-    CTabCtrl      m_TabApplication;
+    CGroupTabCtrl m_TabApplication;
     CBlacklistDlg m_BlacklistDlg;
     CWhitelistDlg m_WhitelistDlg;
 

@@ -76,8 +76,11 @@ when a new device is detected. The dialog offers two check boxes for filtering.
 Via *Filter-out disconnected* one can extend the list with devices that were connected earlier to the system but are
 currently not present. With *Gaming devices only* one can limit the list to game pads and joysticks only. This feature
 relies on proper information from the device vendors. Some vendors however use vendor-specific codes. Be sure to
-switch off this filter should you notice that your gaming device seems absent in the list. The filters are ignored for
-devices that are selected for hiding, so that one has a complete overview on the hidden devices.
+switch off this filter should you notice that your gaming device seems absent in the list. This filter is ignored
+for devices that are selected for hiding. Disconnected devices that are filtered-out remain hidden.
+
+A closed eye marks a device that is hidden, or partly hidden, and an open eye marks a visible one. Connected devices are
+shown in bold and disconnected devices in gray.
 
 Last but not least, the *Enable device hiding* check box provides control over the *HidHide* service. When enabled it
 blocks access to the black-listed devices unless the application is explicitly white-listed. When disabled, all applications
@@ -91,6 +94,17 @@ Access to the underlying driver will be blocked when a device only has composite
 The expanded list may mark entries as *absent* or *denied*. *absent* entries appear when the device characteristics are altered.
 These are residual entries in the caches of the operating system, and can be cleaned-up using utilities like *Device Cleanup Tool*.
 *denied* entries appear for hidden devices when the configuration utility itself is not whilelisted.
+
+Devices that belong together can be put in a named group. Press the *+* tab to create a group, and add devices to it with *Add*,
+with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. Select *Hide group*
+or *Show group* on the group tab to hide or show all devices in the group at once. Neither one is selected while the group hides only
+some of them. The eye on the tab is closed when the group hides all of its devices, and open otherwise.
+
+A device can be in several groups, and is hidden only when all of these groups hide it. On a group tab the check boxes of the
+devices are read-only and tell what that group hides, while the eye tells whether the device is actually hidden. Individual devices
+are hidden or shown on the *Devices* tab, which applies to all groups they are in. Adding a device to a group doesn't hide or show
+it. Removing it, or deleting the group, leaves the decision to the remaining groups, and leaves the device as it is when there are
+none. Groups are stored per Windows user.
 
 ## Package integration
 

@@ -72,11 +72,11 @@ END
 // remains consistent on all systems.
 IDR_DIALOG_APPLICATION  ICON                    "src\\Application.ico"
 
-IDI_ICON_BLACKLIST_LOCK_BLANK ICON                    "src\\LockBlank.ico"
+IDI_ICON_BLACKLIST_EYE_BLANK ICON                    "src\\EyeBlank.ico"
 
-IDI_ICON_BLACKLIST_LOCK_OFF ICON                    "src\\LockOff.ico"
+IDI_ICON_BLACKLIST_EYE_OPEN ICON                    "src\\EyeOpen.ico"
 
-IDI_ICON_BLACKLIST_LOCK_ON ICON                    "src\\LockOn.ico"
+IDI_ICON_BLACKLIST_EYE_CLOSED ICON                    "src\\EyeClosed.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -89,7 +89,7 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_VISIBLE | WS_CAPT
 EXSTYLE WS_EX_CONTROLPARENT | WS_EX_APPWINDOW
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
-    CONTROL         "xxx",IDC_TAB_APPLICATION,"SysTabControl32",WS_TABSTOP,7,7,467,169
+    CONTROL         "xxx",IDC_TAB_APPLICATION,"SysTabControl32",WS_CLIPSIBLINGS | WS_TABSTOP,7,7,467,169
 END
 
 IDD_DIALOG_WHITELIST DIALOGEX 0, 0, 464, 152
@@ -109,11 +109,28 @@ STYLE DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD
 EXSTYLE WS_EX_CONTROLPARENT
 FONT 8, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "xxx",IDC_TREE_BLACKLIST,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_DISABLEDRAGDROP | TVS_NOTOOLTIPS | TVS_CHECKBOXES | WS_BORDER | WS_HSCROLL | WS_TABSTOP,7,6,450,110,WS_EX_TRANSPARENT | WS_EX_CLIENTEDGE
+    CONTROL         "xxx",IDC_TREE_BLACKLIST,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_NOTOOLTIPS | TVS_CHECKBOXES | WS_BORDER | WS_HSCROLL | WS_TABSTOP,7,6,450,110,WS_EX_TRANSPARENT | WS_EX_CLIENTEDGE
     CONTROL         "xxx",IDC_CHECK_BLACKLIST_FILTER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,122,102,8,WS_EX_TRANSPARENT
     CONTROL         "xxx",IDC_CHECK_BLACKLIST_GAMING,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,131,102,8,WS_EX_TRANSPARENT
     CONTROL         "xxx",IDC_CHECK_BLACKLIST_ENABLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,140,102,8,WS_EX_TRANSPARENT
-    LTEXT           "xxx",IDC_STATIC_BLACKLIST_GUIDANCE,112,121,237,22,0,WS_EX_TRANSPARENT
+    LTEXT           "xxx",IDC_STATIC_BLACKLIST_GUIDANCE,112,121,233,24,0,WS_EX_TRANSPARENT
+    PUSHBUTTON      "xxx",IDC_BUTTON_BLACKLIST_GROUPS,377,118,80,14
+    CONTROL         "xxx",IDC_RADIO_GROUP_HIDE,"Button",BS_AUTORADIOBUTTON | NOT WS_VISIBLE | WS_GROUP | WS_TABSTOP,7,122,50,8,WS_EX_TRANSPARENT
+    CONTROL         "xxx",IDC_RADIO_GROUP_SHOW,"Button",BS_AUTORADIOBUTTON | NOT WS_VISIBLE,59,122,50,8,WS_EX_TRANSPARENT
+    PUSHBUTTON      "xxx",IDC_BUTTON_GROUP_ADD,349,118,52,14,NOT WS_VISIBLE | WS_GROUP
+    PUSHBUTTON      "xxx",IDC_BUTTON_GROUP_REMOVE,405,118,52,14,NOT WS_VISIBLE
+    PUSHBUTTON      "xxx",IDC_BUTTON_GROUP_RENAME,349,135,52,14,NOT WS_VISIBLE
+    PUSHBUTTON      "xxx",IDC_BUTTON_GROUP_DELETE,405,135,52,14,NOT WS_VISIBLE
+END
+
+IDD_DIALOG_GROUP_NAME DIALOGEX 0, 0, 200, 62
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Shell Dlg", 400, 0, 0x0
+BEGIN
+    LTEXT           "xxx",IDC_STATIC_GROUP_NAME,7,7,186,8
+    EDITTEXT        IDC_EDIT_GROUP_NAME,7,18,186,14,ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "xxx",IDOK,89,41,50,14
+    PUSHBUTTON      "xxx",IDCANCEL,143,41,50,14
 END
 
 
@@ -148,6 +165,14 @@ BEGIN
         TOPMARGIN, 7
         BOTTOMMARGIN, 148
     END
+
+    IDD_DIALOG_GROUP_NAME, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 193
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 55
+    END
 END
 #endif    // APSTUDIO_INVOKED
 
@@ -168,6 +193,11 @@ BEGIN
 END
 
 IDD_DIALOG_BLACKLIST AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_DIALOG_GROUP_NAME AFX_DIALOG_LAYOUT
 BEGIN
     0
 END
@@ -216,6 +246,27 @@ BEGIN
     IDS_STATIC_MESSAGEBOX_EXCEPTION 
                             "Something unforeseen has happened which cannot be recovered from. Program execution has to be terminated. Sorry for the inconvenience."
     IDS_CHECK_WHITELIST_INVERSE "&Inverse application cloak"
+END
+
+STRINGTABLE
+BEGIN
+    IDS_TAB_APPLICATION_HEADER_PLUS "+"
+    IDS_BUTTON_BLACKLIST_GROUPS "Add to g&roup..."
+    IDS_RADIO_GROUP_HIDE    "&Hide group"
+    IDS_RADIO_GROUP_SHOW    "&Show group"
+    IDS_BUTTON_GROUP_ADD    "&Add..."
+    IDS_BUTTON_GROUP_REMOVE "&Remove"
+    IDS_BUTTON_GROUP_RENAME "Re&name..."
+    IDS_BUTTON_GROUP_DELETE "&Delete group"
+    IDS_STATIC_GROUP_GUIDANCE 
+                            "Use the Devices tab to hide or show single devices. A device stays visible (open eye) while any other group shows it. RE-CONNECT the devices afterwards for changes to take effect."
+    IDS_MENU_GROUP_NEW      "&New group..."
+    IDS_MENU_GROUP_NO_DEVICES "No other devices listed on the Devices tab"
+    IDS_DIALOG_GROUP_NEW    "New device group"
+    IDS_DIALOG_GROUP_RENAME "Rename device group"
+    IDS_STATIC_GROUP_NAME   "Name of the group:"
+    IDS_STATIC_GROUP_NAME_IN_USE "There is already a group with this name."
+    IDS_STATIC_GROUP_DELETE "Delete this group? A device that is also in other groups will be hidden only if all of those hide it. Other devices stay as they are."
 END
 
 STRINGTABLE
