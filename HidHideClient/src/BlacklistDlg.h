@@ -74,6 +74,12 @@ private:
     // Is the entry shown, considering the filter check-boxes?
     bool PassesFilters(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry, HidHide::HiddenState state) const;
 
+    // Is the device, or the part of the device, the tree item represents currently connected?
+    bool TreeItemPresent(HTREEITEM hItem) const;
+
+    // Let the icon of a top-level tree item reflect the check-boxes of its children
+    void UpdateTreeItemIcon(HTREEITEM hParent);
+
     // Let the user select the groups the device belongs to
     void ShowGroupMenu(_In_ HidHide::DevicePaths const& device, _In_ CPoint point);
 
@@ -97,9 +103,6 @@ private:
     // Controls
     CTreeCtrl       m_Blacklist;
     HCMNOTIFICATION m_CmNotificationHandle;
-    HICON           m_LockOn;
-    HICON           m_LockOff;
-    HICON           m_LockBlank;
     CImageList      m_ImageList;
     CButton         m_Filter;
     CButton         m_Gaming;
@@ -125,6 +128,8 @@ private:
     afx_msg void OnBnClickedButtonGroupDelete();
     afx_msg void OnTvnSelChangedTreeBlacklist(_In_ NMHDR* pNMHDR, _Out_ LRESULT* pResult);
     afx_msg void OnTvnBeginDragTreeBlacklist(_In_ NMHDR* pNMHDR, _Out_ LRESULT* pResult);
+    afx_msg void OnNMCustomDrawTreeBlacklist(_In_ NMHDR* pNMHDR, _Out_ LRESULT* pResult);
+    afx_msg void OnTimer(_In_ UINT_PTR nIDEvent);
     afx_msg void OnContextMenu(_In_ CWnd* pWnd, _In_ CPoint point);
     afx_msg void OnMouseMove(_In_ UINT nFlags, _In_ CPoint point);
     afx_msg void OnLButtonUp(_In_ UINT nFlags, _In_ CPoint point);

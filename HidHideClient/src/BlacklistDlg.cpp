@@ -16,12 +16,16 @@ constexpr auto LVIS_STATE_CHECKBOX_UNCHECKED { 0x1000 };
 constexpr auto LVIS_STATE_CHECKBOX_CHECKED   { 0x2000 };
 
 // The icon for a certain state
-enum class ICON_LOCK
+enum class ICON_EYE
 {
     BLANK,
-    OFF,
-    ON
+    OPEN,  // Visible
+    CLOSED // Hidden, or at least a part of it
 };
+
+// A device comes with multiple interfaces so await the last notification before refreshing
+constexpr UINT_PTR RefreshTimerId{ 1 };
+constexpr UINT     RefreshDelay{ 500 };
 
 namespace
 {
@@ -93,6 +97,8 @@ BEGIN_MESSAGE_MAP(CBlacklistDlg, CDialogEx)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_REMOVE,         &CBlacklistDlg::OnBnClickedButtonGroupRemove)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_RENAME,         &CBlacklistDlg::OnBnClickedButtonGroupRename)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_DELETE,         &CBlacklistDlg::OnBnClickedButtonGroupDelete)
+    ON_NOTIFY(NM_CUSTOMDRAW, IDC_TREE_BLACKLIST,   &CBlacklistDlg::OnNMCustomDrawTreeBlacklist)
+    ON_WM_TIMER()
     ON_WM_CONTEXTMENU()
     ON_WM_MOUSEMOVE()
     ON_WM_LBUTTONUP()
@@ -111,9 +117,6 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , m_DraggedDevice{}
     , m_Blacklist{}
     , m_CmNotificationHandle{}
-    , m_LockBlank{}
-    , m_LockOff{}
-    , m_LockOn{}
     , m_ImageList{}
     , m_Filter{}
     , m_Gaming{}
@@ -149,11 +152,12 @@ DWORD CBlacklistDlg::OnCmNotificationCallback(HCMNOTIFICATION cmNotification, CM
     UNREFERENCED_PARAMETER(cmNotifyEventData);
     UNREFERENCED_PARAMETER(cmNotifyEventDataSize);
 
-    // Only act on new device arrivals
-    if (CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL == cmNotifyAction)
+    // Only act when devices are connected or disconnected
+    // Note that this is called from another thread while the timer has to be started by the thread owning the window
+    if ((CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL == cmNotifyAction) || (CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL == cmNotifyAction))
     {
         TRACE_ALWAYS(L"");
-        Refresh();
+        PostMessageW(WM_USER_CM_NOTIFICATION_REFRESH, TRUE, NULL);
     }
 
     return (0);
@@ -199,13 +203,15 @@ BOOL CBlacklistDlg::OnInitDialog()
     m_Enable.SetCheck(FilterDriverProxy().GetActive() ? BST_CHECKED : BST_UNCHECKED);
 
     // Prepare list icons
-    if (nullptr == (m_LockBlank = ::LoadIconW(AfxGetApp()->m_hInstance, MAKEINTRESOURCEW(IDI_ICON_BLACKLIST_LOCK_BLANK)))) THROW_WIN32_LAST_ERROR;
-    if (nullptr == (m_LockOff   = ::LoadIconW(AfxGetApp()->m_hInstance, MAKEINTRESOURCEW(IDI_ICON_BLACKLIST_LOCK_OFF))))   THROW_WIN32_LAST_ERROR;
-    if (nullptr == (m_LockOn    = ::LoadIconW(AfxGetApp()->m_hInstance, MAKEINTRESOURCEW(IDI_ICON_BLACKLIST_LOCK_ON))))    THROW_WIN32_LAST_ERROR;
-    if (FALSE == m_ImageList.Create(16, 16, (ILC_COLOR8 | ILC_MASK), 2, 2)) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    if (-1 == m_ImageList.Add(m_LockBlank)) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    if (-1 == m_ImageList.Add(m_LockOff))   THROW_WIN32(ERROR_INVALID_PARAMETER);
-    if (-1 == m_ImageList.Add(m_LockOn))    THROW_WIN32(ERROR_INVALID_PARAMETER);
+    if (FALSE == m_ImageList.Create(16, 16, (ILC_COLOR32 | ILC_MASK), 3, 1)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    for (auto const iconId : { IDI_ICON_BLACKLIST_EYE_BLANK, IDI_ICON_BLACKLIST_EYE_OPEN, IDI_ICON_BLACKLIST_EYE_CLOSED })
+    {
+        auto const icon{ static_cast<HICON>(::LoadImageW(AfxGetApp()->m_hInstance, MAKEINTRESOURCEW(iconId), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR)) };
+        if (nullptr == icon) THROW_WIN32_LAST_ERROR;
+        auto const index{ m_ImageList.Add(icon) };
+        ::DestroyIcon(icon);
+        if (-1 == index) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    }
     m_Blacklist.SetImageList(&m_ImageList, TVSIL_NORMAL);
 
     UpdateControls();
@@ -235,8 +241,14 @@ _Use_decl_annotations_
 LRESULT CBlacklistDlg::OnUserMessageRefresh(WPARAM wParam, LPARAM lParam)
 {
     TRACE_ALWAYS(L"");
-    UNREFERENCED_PARAMETER(wParam);
     UNREFERENCED_PARAMETER(lParam);
+
+    // Restart the timer when the refresh is to be delayed
+    if (0 != wParam)
+    {
+        SetTimer(RefreshTimerId, RefreshDelay, nullptr);
+        return (0);
+    }
 
     // As the strings are referenced be sure to delete the list entries first
     if (FALSE == m_Blacklist.DeleteAllItems()) THROW_WIN32(ERROR_INVALID_PARAMETER);
@@ -284,8 +296,8 @@ void CBlacklistDlg::FillTree()
         tvInsert.hInsertAfter          = TVI_LAST;
         tvInsert.itemex.state          = (topLevelEntryBlacklisted ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
         tvInsert.itemex.stateMask      = TVIS_USERMASK;
-        tvInsert.itemex.iImage         = static_cast<int>(anyChildEntryBlacklisted ? ICON_LOCK::ON : ICON_LOCK::OFF);
-        tvInsert.itemex.iSelectedImage = static_cast<int>(anyChildEntryBlacklisted ? ICON_LOCK::ON : ICON_LOCK::OFF);
+        tvInsert.itemex.iImage         = static_cast<int>(anyChildEntryBlacklisted ? ICON_EYE::CLOSED : ICON_EYE::OPEN);
+        tvInsert.itemex.iSelectedImage = static_cast<int>(anyChildEntryBlacklisted ? ICON_EYE::CLOSED : ICON_EYE::OPEN);
         tvInsert.item.pszText          = const_cast<LPWSTR>(topLevelEntry.first.c_str());
         auto const hParent{ m_Blacklist.InsertItem(&tvInsert) };
         if (nullptr == hParent) THROW_WIN32(ERROR_INVALID_PARAMETER);
@@ -297,8 +309,8 @@ void CBlacklistDlg::FillTree()
             tvInsert.hParent               = hParent;
             tvInsert.itemex.state          = ((topLevelEntryBlacklisted | childEntryBlacklisted) ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
             tvInsert.itemex.stateMask      = TVIS_USERMASK;
-            tvInsert.itemex.iImage         = static_cast<int>(ICON_LOCK::BLANK);
-            tvInsert.itemex.iSelectedImage = static_cast<int>(ICON_LOCK::BLANK);
+            tvInsert.itemex.iImage         = static_cast<int>(ICON_EYE::BLANK);
+            tvInsert.itemex.iSelectedImage = static_cast<int>(ICON_EYE::BLANK);
             tvInsert.item.pszText = const_cast<LPWSTR>(child.usage.c_str());
             auto const hItem{ m_Blacklist.InsertItem(&tvInsert) };
             if (nullptr == hItem) THROW_WIN32(ERROR_INVALID_PARAMETER);
@@ -425,7 +437,7 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
     // A top-level change is also applied to all of its children
     if (topLevel)
     {
-        if (FALSE == m_Blacklist.SetItemImage(pNMTVItemChange.hItem, static_cast<int>(checked ? ICON_LOCK::ON : ICON_LOCK::OFF), static_cast<int>(checked ? ICON_LOCK::ON : ICON_LOCK::OFF))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+        if (FALSE == m_Blacklist.SetItemImage(pNMTVItemChange.hItem, static_cast<int>(checked ? ICON_EYE::CLOSED : ICON_EYE::OPEN), static_cast<int>(checked ? ICON_EYE::CLOSED : ICON_EYE::OPEN))) THROW_WIN32(ERROR_INVALID_PARAMETER);
         for (auto hChild{ m_Blacklist.GetChildItem(pNMTVItemChange.hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
         {
             if (FALSE == m_Blacklist.SetItemState(hChild, ((checked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED) | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hChild, TVIS_USERMASK))), TVIS_USERMASK)) THROW_WIN32(ERROR_INVALID_PARAMETER);
@@ -444,16 +456,16 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
                 break;
             }
         }
-        if ((allChecked) && (FALSE == m_Blacklist.SetItemImage(hParent, static_cast<int>(ICON_LOCK::ON), static_cast<int>(ICON_LOCK::ON)))) THROW_WIN32(ERROR_INVALID_PARAMETER);
         if ((allChecked) && (FALSE == m_Blacklist.SetItemState(hParent, (LVIS_STATE_CHECKBOX_CHECKED | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hParent, TVIS_USERMASK))), TVIS_USERMASK))) THROW_WIN32(ERROR_INVALID_PARAMETER);
     }
 
     // When the child-level is unchecked then uncheck the top-level parent
     if ((!topLevel) && (!checked))
     {
-        if (FALSE == m_Blacklist.SetItemImage(hParent, static_cast<int>(ICON_LOCK::OFF), static_cast<int>(ICON_LOCK::OFF))) THROW_WIN32(ERROR_INVALID_PARAMETER);
         if (FALSE == m_Blacklist.SetItemState(hParent, (LVIS_STATE_CHECKBOX_UNCHECKED | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hParent, TVIS_USERMASK))), TVIS_USERMASK)) THROW_WIN32(ERROR_INVALID_PARAMETER);
     }
+
+    if (!topLevel) UpdateTreeItemIcon(hParent);
 
     // Construct the new black-list for the filter driver
     // A group only shows some of the devices so be sure to preserve the selection made for all others
@@ -707,4 +719,61 @@ void CBlacklistDlg::OnOK()
     TRACE_ALWAYS(L"");
 
     // Ignore the enter key as the base class would hide this tab page
+}
+
+void CBlacklistDlg::UpdateTreeItemIcon(HTREEITEM hParent)
+{
+    auto image{ static_cast<int>(ICON_EYE::OPEN) };
+    for (auto hChild{ m_Blacklist.GetChildItem(hParent) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
+    {
+        if (LVIS_STATE_CHECKBOX_CHECKED == (LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hChild, TVIS_USERMASK))) image = static_cast<int>(ICON_EYE::CLOSED);
+    }
+    if (FALSE == m_Blacklist.SetItemImage(hParent, image, image)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+}
+
+bool CBlacklistDlg::TreeItemPresent(HTREEITEM hItem) const
+{
+    // Only the children have item data; a device is connected when any of its children is
+    auto const isPresent{ [this](HTREEITEM hChild)
+    {
+        auto const child{ reinterpret_cast<HidHide::HidDeviceInformation const*>(m_Blacklist.GetItemData(hChild)) };
+        return ((nullptr != child) && (child->present));
+    } };
+    if (nullptr != m_Blacklist.GetParentItem(hItem)) return (isPresent(hItem));
+    for (auto hChild{ m_Blacklist.GetChildItem(hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
+    {
+        if (isPresent(hChild)) return (true);
+    }
+    return (false);
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnNMCustomDrawTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
+{
+    TRACE_PERFORMANCE(L"");
+    *pResult = CDRF_DODEFAULT;
+    auto& customDraw{ *reinterpret_cast<NMTVCUSTOMDRAW*>(pNMHDR) };
+    if (CDDS_PREPAINT == customDraw.nmcd.dwDrawStage)
+    {
+        *pResult = CDRF_NOTIFYITEMDRAW;
+    }
+    else if (CDDS_ITEMPREPAINT == customDraw.nmcd.dwDrawStage)
+    {
+        // Gray-out disconnected devices, while preserving the contrast of a highlighted item
+        auto const highlighted{ (0 != (CDIS_SELECTED & customDraw.nmcd.uItemState)) && (m_Blacklist.GetSafeHwnd() == ::GetFocus()) };
+        if ((!highlighted) && (!TreeItemPresent(reinterpret_cast<HTREEITEM>(customDraw.nmcd.dwItemSpec)))) customDraw.clrText = ::GetSysColor(COLOR_GRAYTEXT);
+    }
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnTimer(UINT_PTR nIDEvent)
+{
+    TRACE_ALWAYS(L"");
+    if (RefreshTimerId == nIDEvent)
+    {
+        KillTimer(RefreshTimerId);
+        Refresh();
+        return;
+    }
+    CDialogEx::OnTimer(nIDEvent);
 }

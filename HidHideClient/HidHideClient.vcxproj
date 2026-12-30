@@ -403,9 +403,9 @@
   </ItemGroup>
   <ItemGroup>
     <Image Include="src\Application.ico" />
-    <Image Include="src\LockBlank.ico" />
-    <Image Include="src\LockOff.ico" />
-    <Image Include="src\LockOn.ico" />
+    <Image Include="src\EyeBlank.ico" />
+    <Image Include="src\EyeOpen.ico" />
+    <Image Include="src\EyeClosed.ico" />
   </ItemGroup>
   <ItemGroup>
     <None Include="HidHideClient.wprp">

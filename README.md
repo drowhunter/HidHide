@@ -79,6 +79,9 @@ relies on proper information from the device vendors. Some vendors however use v
 switch off this filter should you notice that your gaming device seems absent in the list. The filters are ignored for
 devices that are selected for hiding, so that one has a complete overview on the hidden devices.
 
+A closed eye marks a device that is hidden, or partly hidden, and an open eye marks a visible one. Devices that are currently
+not connected are shown in gray.
+
 Last but not least, the *Enable device hiding* check box provides control over the *HidHide* service. When enabled it
 blocks access to the black-listed devices unless the application is explicitly white-listed. When disabled, all applications
 are granted access to all devices.

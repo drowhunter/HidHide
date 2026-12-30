@@ -120,13 +120,13 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <Image Include="src\LockBlank.ico">
+    <Image Include="src\EyeBlank.ico">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="src\LockOff.ico">
+    <Image Include="src\EyeOpen.ico">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="src\LockOn.ico">
+    <Image Include="src\EyeClosed.ico">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="src\Application.ico">

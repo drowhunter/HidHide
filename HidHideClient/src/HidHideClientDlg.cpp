@@ -93,6 +93,10 @@ BOOL CHidHideClientDlg::OnInitDialog()
     m_WhitelistDlg.Create(IDD_DIALOG_WHITELIST, m_TabApplication.GetWindow(IDD_DIALOG_WHITELIST));
     m_WhitelistDlg.MoveWindow(clientRect);
 
+    // Keep the dialogs above the tab control, or it paints over them whenever a tab changes
+    m_BlacklistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
+    m_WhitelistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
+
     // The check-boxes on the group tabs depend on the device information
     if (!m_DeviceGroups.empty()) m_BlacklistDlg.Refresh();
 
