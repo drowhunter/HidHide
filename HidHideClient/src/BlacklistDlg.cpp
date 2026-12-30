@@ -4,9 +4,12 @@
 #include "stdafx.h"
 #include "BlacklistDlg.h"
 #include "HidHideClientDlg.h"
-#include "GroupTabCtrl.h"
 #include "Utils.h"
 #include "Logging.h"
+
+#include <uxtheme.h>
+#include <vsstyle.h>
+#pragma comment(lib, "UxTheme.lib")
 
 // Define user-message for processing device interface arrivals
 constexpr auto WM_USER_CM_NOTIFICATION_REFRESH{ WM_USER + 1 };
@@ -30,6 +33,82 @@ constexpr UINT     RefreshDelay{ 500 };
 
 namespace
 {
+    // The kind of check-box images available
+    enum class CHECKBOX_IMAGE
+    {
+        NONE,
+        UNCHECKED,
+        CHECKED,
+        UNCHECKED_DISABLED,
+        CHECKED_DISABLED
+    };
+
+    constexpr auto CheckBoxSize{ 16 };
+
+    // Draw a check-box using the current theme (if any)
+    void DrawCheckBox(_In_ CDC& dc, _In_ HTHEME theme, _In_ CRect rect, _In_ CHECKBOX_IMAGE image)
+    {
+        auto themeState{ CBS_UNCHECKEDNORMAL };
+        UINT classicState{ DFCS_BUTTONCHECK };
+        switch (image)
+        {
+        case CHECKBOX_IMAGE::CHECKED:            themeState = CBS_CHECKEDNORMAL;     classicState = (DFCS_BUTTONCHECK | DFCS_CHECKED);                 break;
+        case CHECKBOX_IMAGE::UNCHECKED_DISABLED: themeState = CBS_UNCHECKEDDISABLED; classicState = (DFCS_BUTTONCHECK | DFCS_INACTIVE);                break;
+        case CHECKBOX_IMAGE::CHECKED_DISABLED:   themeState = CBS_CHECKEDDISABLED;   classicState = (DFCS_BUTTONCHECK | DFCS_CHECKED | DFCS_INACTIVE); break;
+        case CHECKBOX_IMAGE::NONE: return;
+        }
+
+        if (nullptr == theme)
+        {
+            rect.DeflateRect(1, 1);
+            dc.DrawFrameControl(rect, DFC_BUTTON, classicState);
+            return;
+        }
+
+        // Center the check-box as it is slightly smaller than the image
+        SIZE size{ rect.Width(), rect.Height() };
+        ::GetThemePartSize(theme, dc.GetSafeHdc(), BP_CHECKBOX, themeState, nullptr, TS_TRUE, &size);
+        size.cx = (std::min)(size.cx, static_cast<LONG>(rect.Width()));
+        size.cy = (std::min)(size.cy, static_cast<LONG>(rect.Height()));
+        CRect const target(CPoint(rect.left + ((rect.Width() - size.cx) / 2), rect.top + ((rect.Height() - size.cy) / 2)), size);
+        ::DrawThemeBackground(theme, dc.GetSafeHdc(), BP_CHECKBOX, themeState, target, nullptr);
+    }
+
+    // Fill the image list with check-boxes that match the current theme
+    void CreateCheckBoxImages(_In_ HWND hWnd, _In_ std::vector<CHECKBOX_IMAGE> const& images, _Inout_ CImageList& imageList)
+    {
+        TRACE_ALWAYS(L"");
+        auto const count{ static_cast<int>(images.size()) };
+
+        // Draw all images side by side on a bitmap with an alpha channel
+        BITMAPINFO bitmapInfo{};
+        bitmapInfo.bmiHeader.biSize        = sizeof(bitmapInfo.bmiHeader);
+        bitmapInfo.bmiHeader.biWidth       = (count * CheckBoxSize);
+        bitmapInfo.bmiHeader.biHeight      = -CheckBoxSize;
+        bitmapInfo.bmiHeader.biPlanes      = 1;
+        bitmapInfo.bmiHeader.biBitCount    = 32;
+        bitmapInfo.bmiHeader.biCompression = BI_RGB;
+        void* bits{};
+        CBitmap bitmap;
+        if (FALSE == bitmap.Attach(::CreateDIBSection(nullptr, &bitmapInfo, DIB_RGB_COLORS, &bits, nullptr, 0))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+        {
+            CDC dc;
+            if (FALSE == dc.CreateCompatibleDC(nullptr)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+            auto const previous{ dc.SelectObject(&bitmap) };
+            auto const theme{ ::OpenThemeData(hWnd, L"BUTTON") };
+            for (int index{}; (index < count); index++)
+            {
+                DrawCheckBox(dc, theme, CRect(CPoint(index * CheckBoxSize, 0), CSize(CheckBoxSize, CheckBoxSize)), images.at(index));
+            }
+            if (nullptr != theme) ::CloseThemeData(theme);
+            dc.SelectObject(previous);
+            ::GdiFlush();
+        }
+
+        if (FALSE == imageList.Create(CheckBoxSize, CheckBoxSize, ILC_COLOR32, count, 0)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+        if (-1 == imageList.Add(&bitmap, static_cast<CBitmap*>(nullptr))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    }
+
     DWORD CALLBACK OnCmNotificationCallbackStatic(_In_ HCMNOTIFICATION cmNotification, _In_ PVOID context, _In_ CM_NOTIFY_ACTION cmNotifyAction, _In_ PCM_NOTIFY_EVENT_DATA cmNotifyEventData, _In_ DWORD cmNotifyEventDataSize)
     {
         TRACE_ALWAYS(L"");
@@ -94,7 +173,8 @@ BEGIN_MESSAGE_MAP(CBlacklistDlg, CDialogEx)
     ON_NOTIFY(TVN_SELCHANGED, IDC_TREE_BLACKLIST,  &CBlacklistDlg::OnTvnSelChangedTreeBlacklist)
     ON_NOTIFY(TVN_BEGINDRAG, IDC_TREE_BLACKLIST,   &CBlacklistDlg::OnTvnBeginDragTreeBlacklist)
     ON_BN_CLICKED(IDC_BUTTON_BLACKLIST_GROUPS,     &CBlacklistDlg::OnBnClickedButtonGroups)
-    ON_BN_CLICKED(IDC_CHECK_GROUP_HIDE,            &CBlacklistDlg::OnBnClickedCheckGroupHide)
+    ON_BN_CLICKED(IDC_RADIO_GROUP_HIDE,            &CBlacklistDlg::OnBnClickedRadioGroupHide)
+    ON_BN_CLICKED(IDC_RADIO_GROUP_SHOW,            &CBlacklistDlg::OnBnClickedRadioGroupShow)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_ADD,            &CBlacklistDlg::OnBnClickedButtonGroupAdd)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_REMOVE,         &CBlacklistDlg::OnBnClickedButtonGroupRemove)
     ON_BN_CLICKED(IDC_BUTTON_GROUP_RENAME,         &CBlacklistDlg::OnBnClickedButtonGroupRename)
@@ -108,6 +188,16 @@ BEGIN_MESSAGE_MAP(CBlacklistDlg, CDialogEx)
     ON_WM_SHOWWINDOW()
 END_MESSAGE_MAP()
 #pragma warning(pop)
+
+_Use_decl_annotations_
+LRESULT CGroupRadioButton::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (WM_SETFOCUS != message) return (CButton::WindowProc(message, wParam, lParam));
+    m_ReceivingFocus = true;
+    auto const result{ CButton::WindowProc(message, wParam, lParam) };
+    m_ReceivingFocus = false;
+    return (result);
+}
 
 _Use_decl_annotations_
 CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
@@ -130,6 +220,7 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , m_Guidance{}
     , m_Groups{}
     , m_GroupHide{}
+    , m_GroupShow{}
     , m_GroupAdd{}
     , m_GroupRemove{}
     , m_GroupRename{}
@@ -180,7 +271,8 @@ void CBlacklistDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_CHECK_BLACKLIST_ENABLE,    m_Enable);
     DDX_Control(pDX, IDC_STATIC_BLACKLIST_GUIDANCE, m_Guidance);
     DDX_Control(pDX, IDC_BUTTON_BLACKLIST_GROUPS,   m_Groups);
-    DDX_Control(pDX, IDC_CHECK_GROUP_HIDE,          m_GroupHide);
+    DDX_Control(pDX, IDC_RADIO_GROUP_HIDE,          m_GroupHide);
+    DDX_Control(pDX, IDC_RADIO_GROUP_SHOW,          m_GroupShow);
     DDX_Control(pDX, IDC_BUTTON_GROUP_ADD,          m_GroupAdd);
     DDX_Control(pDX, IDC_BUTTON_GROUP_REMOVE,       m_GroupRemove);
     DDX_Control(pDX, IDC_BUTTON_GROUP_RENAME,       m_GroupRename);
@@ -197,7 +289,8 @@ BOOL CBlacklistDlg::OnInitDialog()
     m_Gaming.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_BLACKLIST_GAMING).c_str());
     m_Enable.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_BLACKLIST_ENABLE).c_str());
     m_Groups.SetWindowTextW     (HidHide::StringTable(IDS_BUTTON_BLACKLIST_GROUPS).c_str());
-    m_GroupHide.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_GROUP_HIDE).c_str());
+    m_GroupHide.SetWindowTextW  (HidHide::StringTable(IDS_RADIO_GROUP_HIDE).c_str());
+    m_GroupShow.SetWindowTextW  (HidHide::StringTable(IDS_RADIO_GROUP_SHOW).c_str());
     m_GroupAdd.SetWindowTextW   (HidHide::StringTable(IDS_BUTTON_GROUP_ADD).c_str());
     m_GroupRemove.SetWindowTextW(HidHide::StringTable(IDS_BUTTON_GROUP_REMOVE).c_str());
     m_GroupRename.SetWindowTextW(HidHide::StringTable(IDS_BUTTON_GROUP_RENAME).c_str());
@@ -347,7 +440,6 @@ void CBlacklistDlg::FillTree()
     m_Blacklist.UpdateData(TRUE);
 
     UpdateControls();
-    m_HidHideClientDlg.UpdateGroupTabs();
 }
 
 bool CBlacklistDlg::PassesFilters(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry, HidHide::HiddenState state) const
@@ -374,7 +466,7 @@ void CBlacklistDlg::UpdateControls()
     TRACE_ALWAYS(L"");
     auto const allDevices{ AllDevices == m_GroupIndex };
 
-    // The first two check-boxes trade places as a group starts with the option for hiding it
+    // The first two check-boxes trade places as a group starts with the options for hiding and showing it
     if (allDevices != m_FilterOnTop)
     {
         CRect filterRect;
@@ -390,7 +482,7 @@ void CBlacklistDlg::UpdateControls()
 
     m_Gaming.ShowWindow(allDevices ? SW_SHOWNA : SW_HIDE);
     m_Groups.ShowWindow(allDevices ? SW_SHOWNA : SW_HIDE);
-    for (auto const control : { &m_GroupHide, &m_GroupAdd, &m_GroupRemove, &m_GroupRename, &m_GroupDelete }) control->ShowWindow(allDevices ? SW_HIDE : SW_SHOWNA);
+    for (auto const control : std::initializer_list<CButton*>{ &m_GroupHide, &m_GroupShow, &m_GroupAdd, &m_GroupRemove, &m_GroupRename, &m_GroupDelete }) control->ShowWindow(allDevices ? SW_HIDE : SW_SHOWNA);
 
     // Avoid flicker by only updating the guidance on changes
     auto const guidance{ HidHide::StringTable(allDevices ? IDS_STATIC_BLACKLIST_GUIDANCE : IDS_STATIC_GROUP_GUIDANCE) };
@@ -405,8 +497,12 @@ void CBlacklistDlg::UpdateControls()
     if (!allDevices)
     {
         auto const [state, anyDevice] { GroupState(m_HidHideClientDlg.Groups().at(m_GroupIndex)) };
-        m_GroupHide.SetCheck((HidHide::HiddenState::ALL == state) ? BST_CHECKED : ((HidHide::HiddenState::SOME == state) ? BST_INDETERMINATE : BST_UNCHECKED));
+
+        // Neither one is selected while the group hides some of its devices and shows the others
+        m_GroupHide.SetCheck((anyDevice && (HidHide::HiddenState::ALL  == state)) ? BST_CHECKED : BST_UNCHECKED);
+        m_GroupShow.SetCheck((anyDevice && (HidHide::HiddenState::NONE == state)) ? BST_CHECKED : BST_UNCHECKED);
         m_GroupHide.EnableWindow(anyDevice);
+        m_GroupShow.EnableWindow(anyDevice);
     }
 }
 
@@ -434,12 +530,11 @@ std::pair<HidHide::HiddenState, bool> CBlacklistDlg::GroupState(HidHide::DeviceG
 }
 
 _Use_decl_annotations_
-void CBlacklistDlg::ToggleGroup(size_t groupIndex)
+void CBlacklistDlg::SetGroupHidden(bool hidden)
 {
     TRACE_ALWAYS(L"");
-    m_HidHideClientDlg.SetGroupHidden(groupIndex, (HidHide::HiddenState::ALL != GroupState(m_HidHideClientDlg.Groups().at(groupIndex)).first));
-
-    // Hiding a group may affect the devices shown on any tab
+    if (AllDevices == m_GroupIndex) return;
+    m_HidHideClientDlg.SetGroupHidden(m_GroupIndex, hidden);
     FillTree();
 }
 
@@ -502,7 +597,6 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
     ProcessSelection();
     UpdateTreeIcons();
     UpdateControls();
-    m_HidHideClientDlg.UpdateGroupTabs();
 }
 
 void CBlacklistDlg::SetTreeItemChecked(HTREEITEM hItem, bool checked)
@@ -642,10 +736,16 @@ void CBlacklistDlg::OnBnClickedButtonGroups()
     if (auto const device{ DeviceFromTreeItem(m_Blacklist.GetSelectedItem()) }; device) ShowGroupMenu(*device, MenuLocation(m_Groups));
 }
 
-void CBlacklistDlg::OnBnClickedCheckGroupHide()
+void CBlacklistDlg::OnBnClickedRadioGroupHide()
 {
     TRACE_ALWAYS(L"");
-    if (AllDevices != m_GroupIndex) ToggleGroup(m_GroupIndex);
+    if (!m_GroupHide.ReceivingFocus()) SetGroupHidden(true); else UpdateControls();
+}
+
+void CBlacklistDlg::OnBnClickedRadioGroupShow()
+{
+    TRACE_ALWAYS(L"");
+    if (!m_GroupShow.ReceivingFocus()) SetGroupHidden(false); else UpdateControls();
 }
 
 void CBlacklistDlg::OnBnClickedButtonGroupAdd()

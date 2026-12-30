@@ -96,13 +96,15 @@ These are residual entries in the caches of the operating system, and can be cle
 *denied* entries appear for hidden devices when the configuration utility itself is not whilelisted.
 
 Devices that belong together can be put in a named group. Press the *+* tab to create a group, and add devices to it with *Add*,
-with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. The check box on a
-group tab hides or shows all devices in the group at once, and is marked as mixed when the group hides only some of them.
+with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. Select *Hide group*
+or *Show group* on the group tab to hide or show all devices in the group at once. Neither one is selected while the group hides only
+some of them.
 
 A device can be in several groups, and is hidden only when all of these groups hide it. On a group tab the check boxes of the
 devices are read-only and tell what that group hides, while the eye tells whether the device is actually hidden. Individual devices
-are hidden or shown on the *Devices* tab, which applies to all groups they are in. Adding a device to a group doesn't hide or show it. Removing it, or deleting the group, leaves the decision
-to the remaining groups, and leaves the device as it is when there are none. Groups are stored per Windows user.
+are hidden or shown on the *Devices* tab, which applies to all groups they are in. Adding a device to a group doesn't hide or show
+it. Removing it, or deleting the group, leaves the decision to the remaining groups, and leaves the device as it is when there are
+none. Groups are stored per Windows user.
 
 ## Package integration
 

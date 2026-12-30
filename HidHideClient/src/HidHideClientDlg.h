@@ -45,9 +45,6 @@ public:
     // Update the groups after a device is hidden or shown by other means
     void ReconcileGroups();
 
-    // Let the group tabs reflect the group names and what they hide
-    void UpdateGroupTabs();
-
     // Highlight the tab at the screen coordinates when a device can be dropped on it; returns false when it can't
     bool HighlightDropTab(_In_ CPoint point);
     void ClearDropTab();
@@ -118,8 +115,7 @@ private:
     // Select the tab and show its content
     void SelectTab(_In_ int tabIndex);
 
-    // User Messages for a click on a check-box and for a click on the plus tab
-    LRESULT OnUserMessageTabCheckBoxClicked(_In_ WPARAM wParam, _In_ LPARAM lParam);
+    // User Message for a click on the plus tab
     LRESULT OnUserMessageCreateGroup(_In_ WPARAM wParam, _In_ LPARAM lParam);
 
     // Update visibility of tab dialogs based on the currently selected tab

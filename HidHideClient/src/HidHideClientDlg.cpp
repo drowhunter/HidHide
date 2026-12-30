@@ -11,7 +11,7 @@
 #include "Logging.h"
 
 // Define user-message for creating a group once the tab control is done processing the click on the plus tab
-constexpr UINT WM_APP_CREATE_GROUP{ WM_APP_TAB_CHECKBOX_CLICKED + 1 };
+constexpr UINT WM_APP_CREATE_GROUP{ WM_APP + 1 };
 
 #pragma warning(push)
 #pragma warning(disable: 26454 28213) // Warnings caused by Microsoft MFC macros
@@ -19,7 +19,6 @@ BEGIN_MESSAGE_MAP(CHidHideClientDlg, CDialogEx)
     ON_WM_PAINT()
     ON_WM_QUERYDRAGICON()
     ON_NOTIFY(TCN_SELCHANGE, IDC_TAB_APPLICATION, &CHidHideClientDlg::OnTcnSelchangeTabApplication)
-    ON_MESSAGE(WM_APP_TAB_CHECKBOX_CLICKED, &CHidHideClientDlg::OnUserMessageTabCheckBoxClicked)
     ON_MESSAGE(WM_APP_CREATE_GROUP, &CHidHideClientDlg::OnUserMessageCreateGroup)
     ON_WM_SHOWWINDOW()
 END_MESSAGE_MAP()
@@ -72,11 +71,10 @@ BOOL CHidHideClientDlg::OnInitDialog()
 
     // Add tabs to tab-control so the height of the client rectangle is defined
     m_DeviceGroups = HidHide::LoadDeviceGroups();
-    m_TabApplication.CreateCheckBoxes();
-    m_TabApplication.InsertPlainTab(TabApplications, HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_0));
-    m_TabApplication.InsertPlainTab(TabDevices,      HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_1));
-    for (size_t index{}; (index < m_DeviceGroups.size()); index++) m_TabApplication.InsertCheckBoxTab((TabFirstGroup + static_cast<int>(index)), m_DeviceGroups.at(index).name);
-    m_TabApplication.InsertPlainTab(TabPlus(),       HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_PLUS));
+    m_TabApplication.InsertTab(TabApplications, HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_0));
+    m_TabApplication.InsertTab(TabDevices,      HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_1));
+    for (size_t index{}; (index < m_DeviceGroups.size()); index++) m_TabApplication.InsertTab((TabFirstGroup + static_cast<int>(index)), m_DeviceGroups.at(index).name);
+    m_TabApplication.InsertTab(TabPlus(),       HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_PLUS));
 
     // Determine the proper offset for the tab dialogs
     CRect clientRect;
@@ -97,7 +95,7 @@ BOOL CHidHideClientDlg::OnInitDialog()
     m_BlacklistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
     m_WhitelistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
 
-    // The check-boxes on the group tabs depend on the device information
+    // Have the device information at hand by the time a group is shown
     if (!m_DeviceGroups.empty()) m_BlacklistDlg.Refresh();
 
     return (TRUE);
@@ -217,7 +215,7 @@ void CHidHideClientDlg::CreateGroup(HidHide::DevicePaths const* device)
     auto const tabIndex{ TabPlus() };
     m_DeviceGroups.emplace_back(group);
     HidHide::SaveDeviceGroups(m_DeviceGroups);
-    m_TabApplication.InsertCheckBoxTab(tabIndex, group.name);
+    m_TabApplication.InsertTab(tabIndex, group.name);
     SelectTab(tabIndex);
 }
 
@@ -229,7 +227,7 @@ void CHidHideClientDlg::RenameGroup(size_t groupIndex)
     if (IDOK != dlg.DoModal()) return;
     m_DeviceGroups.at(groupIndex).name = dlg.Name();
     HidHide::SaveDeviceGroups(m_DeviceGroups);
-    UpdateGroupTabs();
+    m_TabApplication.RenameTab((TabFirstGroup + static_cast<int>(groupIndex)), m_DeviceGroups.at(groupIndex).name);
 }
 
 _Use_decl_annotations_
@@ -254,7 +252,6 @@ void CHidHideClientDlg::SetGroupMembership(size_t groupIndex, HidHide::DevicePat
     auto& group{ m_DeviceGroups.at(groupIndex) };
     if (member) HidHide::AddDeviceToGroup(group, device, FilterDriverProxy().GetBlacklist()); else HidHide::RemoveDeviceFromGroup(group, device);
     ApplyGroups();
-    UpdateGroupTabs();
 }
 
 _Use_decl_annotations_
@@ -278,16 +275,6 @@ void CHidHideClientDlg::ReconcileGroups()
 {
     TRACE_ALWAYS(L"");
     if (HidHide::ReconcileGroups(m_DeviceGroups, m_BlacklistDlg.Devices(), FilterDriverProxy().GetBlacklist())) HidHide::SaveDeviceGroups(m_DeviceGroups);
-}
-
-void CHidHideClientDlg::UpdateGroupTabs()
-{
-    TRACE_ALWAYS(L"");
-    for (size_t index{}; (index < m_DeviceGroups.size()); index++)
-    {
-        auto const [state, anyDevice] { m_BlacklistDlg.GroupState(m_DeviceGroups.at(index)) };
-        m_TabApplication.UpdateCheckBoxTab((TabFirstGroup + static_cast<int>(index)), m_DeviceGroups.at(index).name, state, anyDevice);
-    }
 }
 
 _Use_decl_annotations_
@@ -316,16 +303,6 @@ void CHidHideClientDlg::DropDevice(HidHide::DevicePaths const& device, CPoint po
         return;
     }
     SetGroupMembership(static_cast<size_t>(tabIndex - TabFirstGroup), device, true);
-}
-
-_Use_decl_annotations_
-LRESULT CHidHideClientDlg::OnUserMessageTabCheckBoxClicked(WPARAM wParam, LPARAM lParam)
-{
-    TRACE_ALWAYS(L"");
-    UNREFERENCED_PARAMETER(lParam);
-    auto const tabIndex{ static_cast<int>(wParam) };
-    if ((TabFirstGroup <= tabIndex) && (tabIndex < TabPlus())) m_BlacklistDlg.ToggleGroup(static_cast<size_t>(tabIndex - TabFirstGroup));
-    return (0);
 }
 
 _Use_decl_annotations_

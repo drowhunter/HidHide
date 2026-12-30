@@ -38,7 +38,7 @@
 #define IDS_CHECK_WHITELIST_INVERSE     157
 #define IDS_TAB_APPLICATION_HEADER_PLUS 158
 #define IDS_BUTTON_BLACKLIST_GROUPS     159
-#define IDS_CHECK_GROUP_HIDE            160
+#define IDS_RADIO_GROUP_HIDE            160
 #define IDS_BUTTON_GROUP_ADD            161
 #define IDS_BUTTON_GROUP_REMOVE         162
 #define IDS_BUTTON_GROUP_RENAME         163
@@ -51,6 +51,7 @@
 #define IDS_STATIC_GROUP_NAME           170
 #define IDS_STATIC_GROUP_NAME_IN_USE    171
 #define IDS_STATIC_GROUP_DELETE         172
+#define IDS_RADIO_GROUP_SHOW            173
 #define IDC_TAB_APPLICATION             1000
 #define IDC_LIST_WHITELIST              1001
 #define IDC_STATIC_WHITELIST_GUIDANCE   1002
@@ -63,13 +64,14 @@
 #define IDC_STATIC_BLACKLIST_GUIDANCE   1009
 #define IDC_CHECK_WHITELIST_INVERSE     1010
 #define IDC_BUTTON_BLACKLIST_GROUPS     1011
-#define IDC_CHECK_GROUP_HIDE            1012
+#define IDC_RADIO_GROUP_HIDE            1012
 #define IDC_BUTTON_GROUP_ADD            1013
 #define IDC_BUTTON_GROUP_REMOVE         1014
 #define IDC_BUTTON_GROUP_RENAME         1015
 #define IDC_BUTTON_GROUP_DELETE         1016
 #define IDC_EDIT_GROUP_NAME             1017
 #define IDC_STATIC_GROUP_NAME           1018
+#define IDC_RADIO_GROUP_SHOW            1019
 #define IDS_PAGE_01                     0x1001
 #define IDS_PAGE_02                     0x1002
 #define IDS_PAGE_03                     0x1003
@@ -146,9 +148,9 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        173
+#define _APS_NEXT_RESOURCE_VALUE        174
 #define _APS_NEXT_COMMAND_VALUE         32771
-#define _APS_NEXT_CONTROL_VALUE         1019
+#define _APS_NEXT_CONTROL_VALUE         1020
 #define _APS_NEXT_SYMED_VALUE           105
 #endif
 #endif

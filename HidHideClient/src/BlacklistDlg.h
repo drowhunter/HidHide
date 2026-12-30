@@ -9,6 +9,23 @@
 
 class CHidHideClientDlg;
 
+// A radio button also reports a click when it merely receives the focus, for example when the window is activated
+class CGroupRadioButton : public CButton
+{
+public:
+
+    // Is the click reported caused by the button receiving the focus?
+    bool ReceivingFocus() const noexcept { return (m_ReceivingFocus); }
+
+protected:
+
+    LRESULT WindowProc(_In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam) override;
+
+private:
+
+    bool m_ReceivingFocus{};
+};
+
 class CBlacklistDlg : public CDialogEx, public HidHide::IDropTarget
 {
     DECLARE_DYNAMIC(CBlacklistDlg)
@@ -37,16 +54,16 @@ public:
     // Show the devices in the group at the index specified, or all devices
     void ShowGroup(_In_ size_t groupIndex);
 
-    // Hide all devices in the group, or show them when they are all hidden already
-    void ToggleGroup(_In_ size_t groupIndex);
-
     // Get all devices
     std::vector<HidHide::DevicePaths> Devices() const;
+
+private:
 
     // Determine how much of the group is hidden and if there are any devices in it
     std::pair<HidHide::HiddenState, bool> GroupState(_In_ HidHide::DeviceGroup const& group) const;
 
-private:
+    // Hide or show all devices in the group shown
+    void SetGroupHidden(_In_ bool hidden);
 
     // Dialog Data
 #ifdef AFX_DESIGN_TIME
@@ -127,7 +144,8 @@ private:
     CButton         m_Enable;
     CStatic         m_Guidance;
     CButton         m_Groups;
-    CButton         m_GroupHide;
+    CGroupRadioButton m_GroupHide;
+    CGroupRadioButton m_GroupShow;
     CButton         m_GroupAdd;
     CButton         m_GroupRemove;
     CButton         m_GroupRename;
@@ -140,7 +158,8 @@ private:
     afx_msg void OnBnClickedCheckGaming();
     afx_msg void OnBnClickedCheckEnable();
     afx_msg void OnBnClickedButtonGroups();
-    afx_msg void OnBnClickedCheckGroupHide();
+    afx_msg void OnBnClickedRadioGroupHide();
+    afx_msg void OnBnClickedRadioGroupShow();
     afx_msg void OnBnClickedButtonGroupAdd();
     afx_msg void OnBnClickedButtonGroupRemove();
     afx_msg void OnBnClickedButtonGroupRename();
