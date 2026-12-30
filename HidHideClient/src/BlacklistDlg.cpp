@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "BlacklistDlg.h"
 #include "HidHideClientDlg.h"
+#include "GroupTabCtrl.h"
 #include "Utils.h"
 #include "Logging.h"
 
@@ -84,6 +85,7 @@ IMPLEMENT_DYNAMIC(CBlacklistDlg, CDialogEx)
 #pragma warning(push)
 #pragma warning(disable: 26454 28213) // Warnings caused by Microsoft MFC macros
 BEGIN_MESSAGE_MAP(CBlacklistDlg, CDialogEx)
+    ON_NOTIFY(TVN_ITEMCHANGING, IDC_TREE_BLACKLIST, &CBlacklistDlg::OnTvnItemChangingTreeBlacklist)
     ON_NOTIFY(TVN_ITEMCHANGED, IDC_TREE_BLACKLIST, &CBlacklistDlg::OnTvnItemChangedTreeBlacklist)
     ON_BN_CLICKED(IDC_CHECK_BLACKLIST_FILTER,      &CBlacklistDlg::OnBnClickedCheckFilter)
     ON_BN_CLICKED(IDC_CHECK_BLACKLIST_GAMING,      &CBlacklistDlg::OnBnClickedCheckGaming)
@@ -120,6 +122,8 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , m_Blacklist{}
     , m_CmNotificationHandle{}
     , m_ImageList{}
+    , m_CheckBoxes{}
+    , m_ReadOnlyCheckBoxes{}
     , m_Filter{}
     , m_Gaming{}
     , m_Enable{}
@@ -216,6 +220,10 @@ BOOL CBlacklistDlg::OnInitDialog()
     }
     m_Blacklist.SetImageList(&m_ImageList, TVSIL_NORMAL);
 
+    // The images are indexed by check-box state, where the first one isn't used
+    CreateCheckBoxImages(m_Blacklist.GetSafeHwnd(), { CHECKBOX_IMAGE::NONE, CHECKBOX_IMAGE::UNCHECKED, CHECKBOX_IMAGE::CHECKED }, m_CheckBoxes);
+    CreateCheckBoxImages(m_Blacklist.GetSafeHwnd(), { CHECKBOX_IMAGE::NONE, CHECKBOX_IMAGE::UNCHECKED_DISABLED, CHECKBOX_IMAGE::CHECKED_DISABLED }, m_ReadOnlyCheckBoxes);
+
     UpdateControls();
 
     // All set ... now subscribe to HID device arrival ... as this may trigger window messages too
@@ -272,6 +280,9 @@ void CBlacklistDlg::FillTree()
 
     m_Blacklist.UpdateData(FALSE);
     if (FALSE == m_Blacklist.DeleteAllItems()) THROW_WIN32(ERROR_INVALID_PARAMETER);
+
+    // The check-boxes are read-only for a group
+    if (auto const checkBoxes{ (AllDevices == m_GroupIndex) ? &m_CheckBoxes : &m_ReadOnlyCheckBoxes }; (checkBoxes->GetSafeHandle() != TreeView_GetImageList(m_Blacklist.GetSafeHwnd(), TVSIL_STATE))) TreeView_SetImageList(m_Blacklist.GetSafeHwnd(), checkBoxes->GetSafeHandle(), TVSIL_STATE);
 
     // Get the black-listed devices
     auto const deviceInstancePathsBlacklisted{ FilterDriverProxy().GetBlacklist() };
@@ -449,6 +460,18 @@ std::optional<HidHide::DevicePaths> CBlacklistDlg::DeviceFromTreeItem(HTREEITEM 
 }
 
 _Use_decl_annotations_
+void CBlacklistDlg::OnTvnItemChangingTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
+{
+    TRACE_PERFORMANCE(L"");
+
+    // Individual devices can only be hidden or shown on the devices tab, so reject changes of a check-box when showing a group
+    auto const& change{ *reinterpret_cast<NMTVITEMCHANGE*>(pNMHDR) };
+    auto const checkBoxOld{ (LVIS_STATE_CHECKBOX_MASK & change.uStateOld) };
+    auto const checkBoxNew{ (LVIS_STATE_CHECKBOX_MASK & change.uStateNew) };
+    *pResult = (((AllDevices != m_GroupIndex) && (0 != checkBoxOld) && (0 != checkBoxNew) && (checkBoxOld != checkBoxNew)) ? TRUE : FALSE);
+}
+
+_Use_decl_annotations_
 void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
 {
     TRACE_ALWAYS(L"");
@@ -476,7 +499,7 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
         SetTreeItemChecked(hParent, allChecked);
     }
 
-    if (AllDevices == m_GroupIndex) ProcessAllDevicesSelection(); else ProcessGroupSelection();
+    ProcessSelection();
     UpdateTreeIcons();
     UpdateControls();
     m_HidHideClientDlg.UpdateGroupTabs();
@@ -512,25 +535,7 @@ void CBlacklistDlg::UpdateTreeIcons()
     }
 }
 
-void CBlacklistDlg::ProcessGroupSelection()
-{
-    TRACE_ALWAYS(L"");
-    std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> selection;
-    for (auto hItem{ m_Blacklist.GetRootItem() }; (nullptr != hItem); hItem = m_Blacklist.GetNextItem(hItem, TVGN_NEXT))
-    {
-        auto const device{ DeviceFromTreeItem(hItem) };
-        if (!device) continue;
-        std::set<std::wstring> hiddenChildren;
-        for (auto hChild{ m_Blacklist.GetChildItem(hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
-        {
-            if (TreeItemChecked(hChild)) hiddenChildren.emplace(reinterpret_cast<HidHide::HidDeviceInformation const*>(m_Blacklist.GetItemData(hChild))->deviceInstancePath);
-        }
-        selection.emplace_back(*device, hiddenChildren);
-    }
-    m_HidHideClientDlg.SetGroupSelection(m_GroupIndex, selection);
-}
-
-void CBlacklistDlg::ProcessAllDevicesSelection()
+void CBlacklistDlg::ProcessSelection()
 {
     TRACE_ALWAYS(L"");
 

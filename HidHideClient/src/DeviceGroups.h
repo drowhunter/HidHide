@@ -62,9 +62,6 @@ namespace HidHide
     // Let the group hide or show all of its devices
     void SetGroupHidden(DeviceGroup& group, bool hidden);
 
-    // Let the group hide the specified parts of the device and show the others
-    void SetGroupDeviceHidden(DeviceGroup& group, DevicePaths const& device, std::set<std::wstring> const& hiddenChildren);
-
     // Determine how much of the device is hidden as far as the group is concerned (NONE when it isn't in the group)
     HiddenState GroupDeviceHiddenState(DeviceGroup const& group, DevicePaths const& device);
 

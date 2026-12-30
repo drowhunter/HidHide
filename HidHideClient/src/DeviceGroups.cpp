@@ -75,15 +75,6 @@ namespace HidHide
         if (hidden) group.hiddenPaths = group.deviceInstancePaths; else group.hiddenPaths.clear();
     }
 
-    void SetGroupDeviceHidden(DeviceGroup& group, DevicePaths const& device, std::set<std::wstring> const& hiddenChildren)
-    {
-        for (auto const& path : device.children)
-        {
-            if (0 == group.deviceInstancePaths.count(path)) continue;
-            if (0 != hiddenChildren.count(path)) group.hiddenPaths.emplace(path); else group.hiddenPaths.erase(path);
-        }
-    }
-
     HiddenState GroupDeviceHiddenState(DeviceGroup const& group, DevicePaths const& device)
     {
         auto anyHidden{ false };

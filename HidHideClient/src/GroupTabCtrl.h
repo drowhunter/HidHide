@@ -6,6 +6,20 @@
 // Message sent to the parent when the check-box on a tab is clicked, where wParam is the tab index
 constexpr UINT WM_APP_TAB_CHECKBOX_CLICKED{ WM_APP + 1 };
 
+// The kind of check-box images available
+enum class CHECKBOX_IMAGE
+{
+    NONE,
+    UNCHECKED,
+    MIXED,
+    CHECKED,
+    UNCHECKED_DISABLED,
+    CHECKED_DISABLED
+};
+
+// Fill the image list with check-boxes that match the current theme
+void CreateCheckBoxImages(_In_ HWND hWnd, _In_ std::vector<CHECKBOX_IMAGE> const& images, _Inout_ CImageList& imageList);
+
 // A tab control where tabs may have a check-box in front of their label
 class CGroupTabCtrl : public CTabCtrl
 {

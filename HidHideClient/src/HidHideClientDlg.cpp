@@ -265,14 +265,6 @@ void CHidHideClientDlg::SetGroupHidden(size_t groupIndex, bool hidden)
     ApplyGroups();
 }
 
-_Use_decl_annotations_
-void CHidHideClientDlg::SetGroupSelection(size_t groupIndex, std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> const& selection)
-{
-    TRACE_ALWAYS(L"");
-    for (auto const& entry : selection) HidHide::SetGroupDeviceHidden(m_DeviceGroups.at(groupIndex), entry.first, entry.second);
-    ApplyGroups();
-}
-
 void CHidHideClientDlg::ApplyGroups()
 {
     TRACE_ALWAYS(L"");

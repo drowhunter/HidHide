@@ -84,9 +84,8 @@ private:
     // Let the icons reflect which devices are actually hidden
     void UpdateTreeIcons();
 
-    // Forward the check-boxes to the filter driver, or to the group shown
-    void ProcessAllDevicesSelection();
-    void ProcessGroupSelection();
+    // Forward the check-boxes to the filter driver
+    void ProcessSelection();
 
     // Is the entry left out because it is disconnected?
     bool FilteredAsDisconnected(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry) const;
@@ -121,6 +120,8 @@ private:
     CTreeCtrl       m_Blacklist;
     HCMNOTIFICATION m_CmNotificationHandle;
     CImageList      m_ImageList;
+    CImageList      m_CheckBoxes;
+    CImageList      m_ReadOnlyCheckBoxes;
     CButton         m_Filter;
     CButton         m_Gaming;
     CButton         m_Enable;
@@ -133,6 +134,7 @@ private:
     CButton         m_GroupDelete;
 
     // Events
+    afx_msg void OnTvnItemChangingTreeBlacklist(_In_ NMHDR* pNMHDR, _Out_ LRESULT* pResult);
     afx_msg void OnTvnItemChangedTreeBlacklist(_In_ NMHDR* pNMHDR, _Out_ LRESULT* pResult);
     afx_msg void OnBnClickedCheckFilter();
     afx_msg void OnBnClickedCheckGaming();

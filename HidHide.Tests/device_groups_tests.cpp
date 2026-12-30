@@ -39,10 +39,10 @@ TEST(DeviceGroups, GroupHiddenState_followsItsReferences)
 {
     auto group{ RacingGroup() };
     EXPECT_EQ(HiddenState::NONE, GroupHiddenState(group, AllDevices));
-    SetGroupDeviceHidden(group, Wheel, { L"HID\\WHEEL1" });
+    group.hiddenPaths = { L"HID\\WHEEL1" };
     EXPECT_EQ(HiddenState::SOME, GroupDeviceHiddenState(group, Wheel));
     EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices));
-    SetGroupDeviceHidden(group, Wheel, Wheel.children);
+    group.hiddenPaths = Wheel.children;
     EXPECT_EQ(HiddenState::ALL, GroupDeviceHiddenState(group, Wheel));
     EXPECT_EQ(HiddenState::SOME, GroupHiddenState(group, AllDevices));
     SetGroupHidden(group, true);

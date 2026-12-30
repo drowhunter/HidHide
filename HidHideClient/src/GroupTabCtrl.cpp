@@ -11,13 +11,12 @@
 namespace
 {
     // The check-box images in the order in which they are added to the image list
-    enum class CHECKBOX_IMAGE
+    enum class TAB_IMAGE
     {
         UNCHECKED,
         MIXED,
         CHECKED,
-        DISABLED,
-        COUNT
+        DISABLED
     };
 
     constexpr auto CheckBoxSize{ 16 };
@@ -31,7 +30,9 @@ namespace
         {
         case CHECKBOX_IMAGE::MIXED:    themeState = CBS_MIXEDNORMAL;       classicState = (DFCS_BUTTON3STATE | DFCS_CHECKED); break;
         case CHECKBOX_IMAGE::CHECKED:  themeState = CBS_CHECKEDNORMAL;     classicState = (DFCS_BUTTONCHECK | DFCS_CHECKED);  break;
-        case CHECKBOX_IMAGE::DISABLED: themeState = CBS_UNCHECKEDDISABLED; classicState = (DFCS_BUTTONCHECK | DFCS_INACTIVE); break;
+        case CHECKBOX_IMAGE::UNCHECKED_DISABLED: themeState = CBS_UNCHECKEDDISABLED; classicState = (DFCS_BUTTONCHECK | DFCS_INACTIVE);                break;
+        case CHECKBOX_IMAGE::CHECKED_DISABLED:   themeState = CBS_CHECKEDDISABLED;   classicState = (DFCS_BUTTONCHECK | DFCS_CHECKED | DFCS_INACTIVE); break;
+        case CHECKBOX_IMAGE::NONE: return;
         }
 
         if (nullptr == theme)
@@ -61,10 +62,10 @@ namespace
     // Convert the state into an image index
     int ImageIndex(_In_ HidHide::HiddenState state, _In_ bool enabled) noexcept
     {
-        auto image{ CHECKBOX_IMAGE::UNCHECKED };
-        if (!enabled) image = CHECKBOX_IMAGE::DISABLED;
-        else if (HidHide::HiddenState::SOME == state) image = CHECKBOX_IMAGE::MIXED;
-        else if (HidHide::HiddenState::ALL == state) image = CHECKBOX_IMAGE::CHECKED;
+        auto image{ TAB_IMAGE::UNCHECKED };
+        if (!enabled) image = TAB_IMAGE::DISABLED;
+        else if (HidHide::HiddenState::SOME == state) image = TAB_IMAGE::MIXED;
+        else if (HidHide::HiddenState::ALL == state) image = TAB_IMAGE::CHECKED;
         return (static_cast<int>(image));
     }
 }
@@ -79,10 +80,11 @@ BEGIN_MESSAGE_MAP(CGroupTabCtrl, CTabCtrl)
 END_MESSAGE_MAP()
 #pragma warning(pop)
 
-void CGroupTabCtrl::CreateCheckBoxes()
+_Use_decl_annotations_
+void CreateCheckBoxImages(HWND hWnd, std::vector<CHECKBOX_IMAGE> const& images, CImageList& imageList)
 {
     TRACE_ALWAYS(L"");
-    constexpr auto count{ static_cast<int>(CHECKBOX_IMAGE::COUNT) };
+    auto const count{ static_cast<int>(images.size()) };
 
     // Draw all images side by side on a bitmap with an alpha channel
     BITMAPINFO bitmapInfo{};
@@ -99,18 +101,24 @@ void CGroupTabCtrl::CreateCheckBoxes()
         CDC dc;
         if (FALSE == dc.CreateCompatibleDC(nullptr)) THROW_WIN32(ERROR_INVALID_PARAMETER);
         auto const previous{ dc.SelectObject(&bitmap) };
-        auto const theme{ ::OpenThemeData(m_hWnd, L"BUTTON") };
+        auto const theme{ ::OpenThemeData(hWnd, L"BUTTON") };
         for (int index{}; (index < count); index++)
         {
-            DrawCheckBox(dc, theme, CRect(CPoint(index * CheckBoxSize, 0), CSize(CheckBoxSize, CheckBoxSize)), static_cast<CHECKBOX_IMAGE>(index));
+            DrawCheckBox(dc, theme, CRect(CPoint(index * CheckBoxSize, 0), CSize(CheckBoxSize, CheckBoxSize)), images.at(index));
         }
         if (nullptr != theme) ::CloseThemeData(theme);
         dc.SelectObject(previous);
         ::GdiFlush();
     }
 
-    if (FALSE == m_CheckBoxes.Create(CheckBoxSize, CheckBoxSize, ILC_COLOR32, count, 0)) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    if (-1 == m_CheckBoxes.Add(&bitmap, static_cast<CBitmap*>(nullptr))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    if (FALSE == imageList.Create(CheckBoxSize, CheckBoxSize, ILC_COLOR32, count, 0)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    if (-1 == imageList.Add(&bitmap, static_cast<CBitmap*>(nullptr))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+}
+
+void CGroupTabCtrl::CreateCheckBoxes()
+{
+    TRACE_ALWAYS(L"");
+    CreateCheckBoxImages(m_hWnd, { CHECKBOX_IMAGE::UNCHECKED, CHECKBOX_IMAGE::MIXED, CHECKBOX_IMAGE::CHECKED, CHECKBOX_IMAGE::UNCHECKED_DISABLED }, m_CheckBoxes);
     SetImageList(&m_CheckBoxes);
 
     // Tabs reserve room for an image, so allow the plus tab to be narrow
@@ -173,7 +181,7 @@ bool CGroupTabCtrl::ProcessCheckBoxClick(CPoint point)
     if ((FALSE == GetItem(index, &item)) || (-1 == item.iImage)) return (false);
 
     // Without devices there is nothing to toggle so treat it as an ordinary click
-    if (static_cast<int>(CHECKBOX_IMAGE::DISABLED) == item.iImage) return (false);
+    if (static_cast<int>(TAB_IMAGE::DISABLED) == item.iImage) return (false);
 
     GetParent()->SendMessageW(WM_APP_TAB_CHECKBOX_CLICKED, static_cast<WPARAM>(index), 0);
     return (true);

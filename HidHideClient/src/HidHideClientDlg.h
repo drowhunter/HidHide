@@ -42,9 +42,6 @@ public:
     // Let the group hide or show all of its devices
     void SetGroupHidden(_In_ size_t groupIndex, _In_ bool hidden);
 
-    // Let the group hide the parts listed for each of the devices, and show their other parts
-    void SetGroupSelection(_In_ size_t groupIndex, _In_ std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> const& selection);
-
     // Update the groups after a device is hidden or shown by other means
     void ReconcileGroups();
 
