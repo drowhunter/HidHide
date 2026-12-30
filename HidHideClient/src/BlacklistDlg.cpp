@@ -30,6 +30,49 @@ namespace
         TRACE_ALWAYS(L"");
         return (static_cast<CBlacklistDlg*>(context)->OnCmNotificationCallback(cmNotification, cmNotifyAction, cmNotifyEventData, cmNotifyEventDataSize));
     }
+
+    // Get the device instance paths that matter for hiding the device
+    HidHide::DevicePaths DevicePathsFromEntry(_In_ HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry)
+    {
+        HidHide::DevicePaths result;
+        for (auto const& child : entry)
+        {
+            result.children.emplace(child.deviceInstancePath);
+            if (!child.xusbDeviceInstancePath.empty()) result.xusb.emplace(child.xusbDeviceInstancePath);
+        }
+
+        // Blocking the base container device is only valid when (a) there is a base container and (b) all of its child devices are human interface devices and (c) the filter driver is installed on its stack
+        // Note that the class guid will be GUID_NULL when this is a stand-alone device
+        if (!entry.empty())
+        {
+            auto const& first{ entry.front() };
+            result.baseContainer            = first.baseContainerDeviceInstancePath;
+            result.baseContainerCanBeHidden = (((GUID_DEVCLASS_HIDCLASS == first.baseContainerClassGuid) || (GUID_DEVCLASS_XUSBCLASS == first.baseContainerClassGuid)) && (entry.size() == first.baseContainerDeviceCount));
+        }
+        return (result);
+    }
+
+    // A menu treats an ampersand as a prefix character and a tab as a column separator
+    std::wstring MenuLabel(_In_ std::wstring const& label)
+    {
+        std::wstring result;
+        for (auto const value : label) result.append((L'&' == value) ? 2 : 1, (L'\t' == value) ? L' ' : value);
+        return (result);
+    }
+
+    // Add an item to the menu
+    void AppendMenuItem(_In_ CMenu& menu, _In_ UINT flags, _In_ UINT_PTR id, _In_ std::wstring const& label)
+    {
+        if (FALSE == menu.AppendMenuW((MF_STRING | flags), id, label.c_str())) THROW_WIN32(ERROR_INVALID_PARAMETER);
+    }
+
+    // Get the location for a menu that belongs to a button
+    CPoint MenuLocation(_In_ CWnd const& button)
+    {
+        CRect rect;
+        button.GetWindowRect(&rect);
+        return (CPoint(rect.left, rect.bottom));
+    }
 }
 
 IMPLEMENT_DYNAMIC(CBlacklistDlg, CDialogEx)
@@ -42,6 +85,18 @@ BEGIN_MESSAGE_MAP(CBlacklistDlg, CDialogEx)
     ON_BN_CLICKED(IDC_CHECK_BLACKLIST_GAMING,      &CBlacklistDlg::OnBnClickedCheckGaming)
     ON_BN_CLICKED(IDC_CHECK_BLACKLIST_ENABLE,      &CBlacklistDlg::OnBnClickedCheckEnable)
     ON_MESSAGE(WM_USER_CM_NOTIFICATION_REFRESH,    &CBlacklistDlg::OnUserMessageRefresh)
+    ON_NOTIFY(TVN_SELCHANGED, IDC_TREE_BLACKLIST,  &CBlacklistDlg::OnTvnSelChangedTreeBlacklist)
+    ON_NOTIFY(TVN_BEGINDRAG, IDC_TREE_BLACKLIST,   &CBlacklistDlg::OnTvnBeginDragTreeBlacklist)
+    ON_BN_CLICKED(IDC_BUTTON_BLACKLIST_GROUPS,     &CBlacklistDlg::OnBnClickedButtonGroups)
+    ON_BN_CLICKED(IDC_CHECK_GROUP_HIDE,            &CBlacklistDlg::OnBnClickedCheckGroupHide)
+    ON_BN_CLICKED(IDC_BUTTON_GROUP_ADD,            &CBlacklistDlg::OnBnClickedButtonGroupAdd)
+    ON_BN_CLICKED(IDC_BUTTON_GROUP_REMOVE,         &CBlacklistDlg::OnBnClickedButtonGroupRemove)
+    ON_BN_CLICKED(IDC_BUTTON_GROUP_RENAME,         &CBlacklistDlg::OnBnClickedButtonGroupRename)
+    ON_BN_CLICKED(IDC_BUTTON_GROUP_DELETE,         &CBlacklistDlg::OnBnClickedButtonGroupDelete)
+    ON_WM_CONTEXTMENU()
+    ON_WM_MOUSEMOVE()
+    ON_WM_LBUTTONUP()
+    ON_WM_CAPTURECHANGED()
     ON_WM_SHOWWINDOW()
 END_MESSAGE_MAP()
 #pragma warning(pop)
@@ -52,6 +107,8 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , HidHide::IDropTarget()
     , m_HidHideClientDlg{ hidHideClientDlg }
     , m_BlacklistItemData{}
+    , m_GroupIndex{ AllDevices }
+    , m_DraggedDevice{}
     , m_Blacklist{}
     , m_CmNotificationHandle{}
     , m_LockBlank{}
@@ -62,6 +119,12 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , m_Gaming{}
     , m_Enable{}
     , m_Guidance{}
+    , m_Groups{}
+    , m_GroupHide{}
+    , m_GroupAdd{}
+    , m_GroupRemove{}
+    , m_GroupRename{}
+    , m_GroupDelete{}
 {
     TRACE_ALWAYS(L"");
 }
@@ -106,6 +169,12 @@ void CBlacklistDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_CHECK_BLACKLIST_GAMING,    m_Gaming);
     DDX_Control(pDX, IDC_CHECK_BLACKLIST_ENABLE,    m_Enable);
     DDX_Control(pDX, IDC_STATIC_BLACKLIST_GUIDANCE, m_Guidance);
+    DDX_Control(pDX, IDC_BUTTON_BLACKLIST_GROUPS,   m_Groups);
+    DDX_Control(pDX, IDC_CHECK_GROUP_HIDE,          m_GroupHide);
+    DDX_Control(pDX, IDC_BUTTON_GROUP_ADD,          m_GroupAdd);
+    DDX_Control(pDX, IDC_BUTTON_GROUP_REMOVE,       m_GroupRemove);
+    DDX_Control(pDX, IDC_BUTTON_GROUP_RENAME,       m_GroupRename);
+    DDX_Control(pDX, IDC_BUTTON_GROUP_DELETE,       m_GroupDelete);
 }
 
 BOOL CBlacklistDlg::OnInitDialog()
@@ -117,7 +186,12 @@ BOOL CBlacklistDlg::OnInitDialog()
     m_Filter.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_BLACKLIST_FILTER).c_str());
     m_Gaming.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_BLACKLIST_GAMING).c_str());
     m_Enable.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_BLACKLIST_ENABLE).c_str());
-    m_Guidance.SetWindowTextW(HidHide::StringTable(IDS_STATIC_BLACKLIST_GUIDANCE).c_str());
+    m_Groups.SetWindowTextW     (HidHide::StringTable(IDS_BUTTON_BLACKLIST_GROUPS).c_str());
+    m_GroupHide.SetWindowTextW  (HidHide::StringTable(IDS_CHECK_GROUP_HIDE).c_str());
+    m_GroupAdd.SetWindowTextW   (HidHide::StringTable(IDS_BUTTON_GROUP_ADD).c_str());
+    m_GroupRemove.SetWindowTextW(HidHide::StringTable(IDS_BUTTON_GROUP_REMOVE).c_str());
+    m_GroupRename.SetWindowTextW(HidHide::StringTable(IDS_BUTTON_GROUP_RENAME).c_str());
+    m_GroupDelete.SetWindowTextW(HidHide::StringTable(IDS_BUTTON_GROUP_DELETE).c_str());
 
     // Reflect the current Active state in the check-box
     m_Filter.SetCheck(BST_CHECKED);
@@ -134,6 +208,8 @@ BOOL CBlacklistDlg::OnInitDialog()
     if (-1 == m_ImageList.Add(m_LockOn))    THROW_WIN32(ERROR_INVALID_PARAMETER);
     m_Blacklist.SetImageList(&m_ImageList, TVSIL_NORMAL);
 
+    UpdateControls();
+
     // All set ... now subscribe to HID device arrival ... as this may trigger window messages too
     CM_NOTIFY_FILTER cmNotifyFilter{ sizeof(CM_NOTIFY_FILTER), CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, 0, 0 };
     if (auto const result{ ::CM_Register_Notification(&cmNotifyFilter, this, &OnCmNotificationCallbackStatic, &m_CmNotificationHandle) }; (CR_SUCCESS != result)) THROW_CONFIGRET(result);
@@ -146,7 +222,7 @@ void CBlacklistDlg::OnShowWindow(BOOL bShow, UINT nStatus)
 {
     TRACE_ALWAYS(L"");
     CDialogEx::OnShowWindow(bShow, nStatus);
-    Refresh();
+    if (FALSE != bShow) Refresh();
 }
 
 void CBlacklistDlg::Refresh()
@@ -163,56 +239,42 @@ LRESULT CBlacklistDlg::OnUserMessageRefresh(WPARAM wParam, LPARAM lParam)
     UNREFERENCED_PARAMETER(lParam);
 
     // As the strings are referenced be sure to delete the list entries first
+    if (FALSE == m_Blacklist.DeleteAllItems()) THROW_WIN32(ERROR_INVALID_PARAMETER);
+
+    // Get the human interface devices and their associated model information
+    m_BlacklistItemData = { HidHide::HidDevices(false) };
+    FillTree();
+    if (FALSE != IsWindowVisible()) m_Blacklist.SetFocus();
+
+    return (0);
+}
+
+void CBlacklistDlg::FillTree()
+{
+    TRACE_ALWAYS(L"");
+
     m_Blacklist.UpdateData(FALSE);
     if (FALSE == m_Blacklist.DeleteAllItems()) THROW_WIN32(ERROR_INVALID_PARAMETER);
 
     // Get the black-listed devices
     auto const deviceInstancePathsBlacklisted{ FilterDriverProxy().GetBlacklist() };
 
-    // Get the human interface devices and their associated model information
-    m_BlacklistItemData = { HidHide::HidDevices(false) };
-
     // Fill the tree
     for (auto const& topLevelEntry : m_BlacklistItemData)
     {
-        // Get the device instance path of its base container id (if present)
-        auto const baseContainerDeviceInstancePath{ (topLevelEntry.second.empty() ? L"" : topLevelEntry.second.at(0).baseContainerDeviceInstancePath) };
+        auto const devicePaths{ DevicePathsFromEntry(topLevelEntry.second) };
+        auto const hiddenState{ HidHide::DeviceHiddenState(devicePaths, deviceInstancePathsBlacklisted) };
+        auto const topLevelEntryBlacklisted{ HidHide::HiddenState::ALL == hiddenState };
+        auto const anyChildEntryBlacklisted{ HidHide::HiddenState::NONE != hiddenState };
 
-        // Is the top-level entry on the black-list ?
-        auto const topLevelEntryBlacklisted
+        // A group shows all of its devices while the filters only apply for the list of all devices
+        if (AllDevices != m_GroupIndex)
         {
-            (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), baseContainerDeviceInstancePath))
-            || std::any_of(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [&deviceInstancePathsBlacklisted](HidHide::HidDeviceInformation const& value)
-            {
-                return ((!value.xusbDeviceInstancePath.empty()) && (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), value.xusbDeviceInstancePath)));
-            })
-        };
-
-        // Is any of the child entries on the black-list ?
-        auto const anyChildEntryBlacklisted{ std::end(topLevelEntry.second) != std::find_if(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [&deviceInstancePathsBlacklisted](HidHide::HidDeviceInformation const& value)
+            if (!HidHide::GroupContainsDevice(m_HidHideClientDlg.Groups().at(m_GroupIndex), devicePaths)) continue;
+        }
+        else if (!PassesFilters(topLevelEntry.second, hiddenState))
         {
-            return (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), value.deviceInstancePath));
-        }) };
-
-        // Are all child entries on the black-list ?
-        auto const allChildEntryBlacklisted{ std::end(topLevelEntry.second) == std::find_if_not(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [&deviceInstancePathsBlacklisted](HidHide::HidDeviceInformation const& value)
-        {
-            return (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), value.deviceInstancePath));
-        }) };
-
-        // Apply the filters only when the entry isn't black-listed
-        if ((!topLevelEntryBlacklisted) && (!anyChildEntryBlacklisted))
-        {
-            // Skip the entry when gaming-only is selected and its not a gaming device
-            if ((0 != (m_Gaming.GetCheck() & BST_CHECKED)) && (std::end(topLevelEntry.second) == std::find_if(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [](HidHide::HidDeviceInformation const& value) { return (value.gamingDevice); })))
-            {
-                continue;
-            }
-            // Skip the entry when present-only is selected and the device isn't present
-            if ((0 != (m_Filter.GetCheck() & BST_CHECKED)) && (std::end(topLevelEntry.second) == std::find_if(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [](HidHide::HidDeviceInformation const& value) { return (value.present); })))
-            {
-                continue;
-            }
+            continue;
         }
 
         // Add the top-level entry
@@ -220,10 +282,10 @@ LRESULT CBlacklistDlg::OnUserMessageRefresh(WPARAM wParam, LPARAM lParam)
         tvInsert.item.mask             = (TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_TEXT | TVIF_STATE);
         tvInsert.hParent               = nullptr;
         tvInsert.hInsertAfter          = TVI_LAST;
-        tvInsert.itemex.state          = ((topLevelEntryBlacklisted || allChildEntryBlacklisted) ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
+        tvInsert.itemex.state          = (topLevelEntryBlacklisted ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
         tvInsert.itemex.stateMask      = TVIS_USERMASK;
-        tvInsert.itemex.iImage         = static_cast<int>((topLevelEntryBlacklisted || anyChildEntryBlacklisted) ? ICON_LOCK::ON : ICON_LOCK::OFF);
-        tvInsert.itemex.iSelectedImage = static_cast<int>((topLevelEntryBlacklisted || anyChildEntryBlacklisted) ? ICON_LOCK::ON : ICON_LOCK::OFF);
+        tvInsert.itemex.iImage         = static_cast<int>(anyChildEntryBlacklisted ? ICON_LOCK::ON : ICON_LOCK::OFF);
+        tvInsert.itemex.iSelectedImage = static_cast<int>(anyChildEntryBlacklisted ? ICON_LOCK::ON : ICON_LOCK::OFF);
         tvInsert.item.pszText          = const_cast<LPWSTR>(topLevelEntry.first.c_str());
         auto const hParent{ m_Blacklist.InsertItem(&tvInsert) };
         if (nullptr == hParent) THROW_WIN32(ERROR_INVALID_PARAMETER);
@@ -246,16 +308,112 @@ LRESULT CBlacklistDlg::OnUserMessageRefresh(WPARAM wParam, LPARAM lParam)
 
     m_Blacklist.SortChildren(TVI_ROOT);
     m_Blacklist.SelectItem(m_Blacklist.GetFirstVisibleItem());
-    m_Blacklist.SetFocus();
     m_Blacklist.UpdateData(TRUE);
 
-    return (0);
+    UpdateControls();
+    m_HidHideClientDlg.UpdateGroupTabs();
+}
+
+bool CBlacklistDlg::PassesFilters(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry, HidHide::HiddenState state) const
+{
+    // Apply the filters only when the entry isn't black-listed
+    if (HidHide::HiddenState::NONE != state) return (true);
+
+    // Skip the entry when gaming-only is selected and its not a gaming device
+    if ((0 != (m_Gaming.GetCheck() & BST_CHECKED)) && (std::none_of(std::begin(entry), std::end(entry), [](HidHide::HidDeviceInformation const& value) { return (value.gamingDevice); }))) return (false);
+
+    // Skip the entry when present-only is selected and the device isn't present
+    if ((0 != (m_Filter.GetCheck() & BST_CHECKED)) && (std::none_of(std::begin(entry), std::end(entry), [](HidHide::HidDeviceInformation const& value) { return (value.present); }))) return (false);
+
+    return (true);
+}
+
+void CBlacklistDlg::UpdateControls()
+{
+    TRACE_ALWAYS(L"");
+    auto const allDevices{ AllDevices == m_GroupIndex };
+
+    m_Filter.ShowWindow(allDevices ? SW_SHOWNA : SW_HIDE);
+    m_Gaming.ShowWindow(allDevices ? SW_SHOWNA : SW_HIDE);
+    m_Groups.ShowWindow(allDevices ? SW_SHOWNA : SW_HIDE);
+    for (auto const control : { &m_GroupHide, &m_GroupAdd, &m_GroupRemove, &m_GroupRename, &m_GroupDelete }) control->ShowWindow(allDevices ? SW_HIDE : SW_SHOWNA);
+
+    // Avoid flicker by only updating the guidance on changes
+    auto const guidance{ HidHide::StringTable(allDevices ? IDS_STATIC_BLACKLIST_GUIDANCE : IDS_STATIC_GROUP_GUIDANCE) };
+    CString currentGuidance;
+    m_Guidance.GetWindowTextW(currentGuidance);
+    if (guidance != currentGuidance.GetString()) m_Guidance.SetWindowTextW(guidance.c_str());
+
+    auto const deviceSelected{ nullptr != m_Blacklist.GetSelectedItem() };
+    m_Groups.EnableWindow(deviceSelected);
+    m_GroupRemove.EnableWindow(deviceSelected);
+
+    if (!allDevices)
+    {
+        auto const [state, anyDevice] { GroupState(m_HidHideClientDlg.Groups().at(m_GroupIndex)) };
+        m_GroupHide.SetCheck((HidHide::HiddenState::ALL == state) ? BST_CHECKED : ((HidHide::HiddenState::SOME == state) ? BST_INDETERMINATE : BST_UNCHECKED));
+        m_GroupHide.EnableWindow(anyDevice);
+    }
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::ShowGroup(size_t groupIndex)
+{
+    TRACE_ALWAYS(L"");
+    m_GroupIndex = groupIndex;
+    FillTree();
+}
+
+std::vector<HidHide::DevicePaths> CBlacklistDlg::Devices() const
+{
+    std::vector<HidHide::DevicePaths> result;
+    for (auto const& entry : m_BlacklistItemData) result.emplace_back(DevicePathsFromEntry(entry.second));
+    return (result);
+}
+
+_Use_decl_annotations_
+std::pair<HidHide::HiddenState, bool> CBlacklistDlg::GroupState(HidHide::DeviceGroup const& group)
+{
+    auto const devices{ Devices() };
+    auto const anyDevice{ std::any_of(std::begin(devices), std::end(devices), [&group](HidHide::DevicePaths const& device) { return (HidHide::GroupContainsDevice(group, device)); }) };
+    return (std::make_pair(HidHide::GroupHiddenState(group, devices, FilterDriverProxy().GetBlacklist()), anyDevice));
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::ToggleGroup(size_t groupIndex)
+{
+    TRACE_ALWAYS(L"");
+    auto const& group{ m_HidHideClientDlg.Groups().at(groupIndex) };
+    auto const hide{ HidHide::HiddenState::ALL != GroupState(group).first };
+    auto deviceInstancePaths{ FilterDriverProxy().GetBlacklist() };
+    HidHide::SetGroupHidden(group, Devices(), hide, deviceInstancePaths);
+    FilterDriverProxy().SetBlacklist(deviceInstancePaths);
+
+    // Every tab reflects the same black-list
+    FillTree();
+}
+
+std::optional<HidHide::DevicePaths> CBlacklistDlg::DeviceFromTreeItem(HTREEITEM hItem) const
+{
+    if (nullptr == hItem) return (std::nullopt);
+    auto const hParent{ m_Blacklist.GetParentItem(hItem) };
+    auto const hChild{ m_Blacklist.GetChildItem((nullptr == hParent) ? hItem : hParent) };
+    if (nullptr == hChild) return (std::nullopt);
+    auto const child{ reinterpret_cast<HidHide::HidDeviceInformation const*>(m_Blacklist.GetItemData(hChild)) };
+
+    // The tree items reference the elements of the entry they belong to
+    for (auto const& entry : m_BlacklistItemData)
+    {
+        if (std::any_of(std::begin(entry.second), std::end(entry.second), [child](HidHide::HidDeviceInformation const& value) { return (&value == child); })) return (DevicePathsFromEntry(entry.second));
+    }
+    return (std::nullopt);
 }
 
 _Use_decl_annotations_
 void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
 {
     TRACE_ALWAYS(L"");
+    *pResult = 0;
     auto const& pNMTVItemChange{ *reinterpret_cast<NMTVITEMCHANGE*>(pNMHDR) };
 
     // Filter-out any event that doesn't relate to changes
@@ -298,49 +456,20 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
     }
 
     // Construct the new black-list for the filter driver
+    // A group only shows some of the devices so be sure to preserve the selection made for all others
     HidHide::DeviceInstancePaths deviceInstancePaths;
+    if (AllDevices != m_GroupIndex) deviceInstancePaths = FilterDriverProxy().GetBlacklist();
     for (auto hItem{ m_Blacklist.GetRootItem() }; (nullptr != hItem); hItem = m_Blacklist.GetNextItem(hItem, TVGN_NEXT))
     {
-        // When we have a top-level entry and explore the option for blocking the base container device
-        // This is only valid when (a) there is a base container and (b) all of its child devices are human interface devices and (c) the filter driver is installed on its stack
+        auto const device{ DeviceFromTreeItem(hItem) };
+        if (!device) continue;
+        HidHide::ShowDevice(*device, deviceInstancePaths);
+
+        // Hide the device as a whole, including its base container and XInput device node when applicable
         if (LVIS_STATE_CHECKBOX_CHECKED == (LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hItem, TVIS_USERMASK)))
         {
-            // Get the base container device details (just take it from any of the child devices)
-            // Note that the class guid will be GUID_NULL when this is a stand-alone device
-            std::wstring                         baseContainerDeviceInstancePath;
-            GUID                                 baseContainerClassGuid{};
-            size_t                               baseContainerDeviceCount{};
-            HidHide::HidDeviceInformation const* firstChilditemData{};
-            if (auto const hFirstChild{ m_Blacklist.GetChildItem(hItem) }; (nullptr != hFirstChild))
-            {
-                firstChilditemData = reinterpret_cast<HidHide::HidDeviceInformation*>(m_Blacklist.GetItemData(hFirstChild));
-                if (nullptr == firstChilditemData) THROW_WIN32(ERROR_INVALID_PARAMETER);
-                baseContainerDeviceInstancePath = firstChilditemData->baseContainerDeviceInstancePath;
-                baseContainerClassGuid          = firstChilditemData->baseContainerClassGuid;
-                baseContainerDeviceCount        = firstChilditemData->baseContainerDeviceCount;
-            }
-
-            // When there is a base container device then can be block it or is it also providing non human interface devices?
-            // Note that the result will be false when this is a stand-alone device
-            auto theBaseContainerDeviceCanBeBlocked{ false };
-            if ((GUID_DEVCLASS_HIDCLASS == baseContainerClassGuid) || (GUID_DEVCLASS_XUSBCLASS == baseContainerClassGuid))
-            {
-                size_t humanInterfaceDeviceCount{};
-                for (auto hChild{ m_Blacklist.GetChildItem(hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild)) humanInterfaceDeviceCount++;
-                theBaseContainerDeviceCanBeBlocked = (humanInterfaceDeviceCount == baseContainerDeviceCount);
-            }
-
-            // When we can block the base container device then do so
-            if (theBaseContainerDeviceCanBeBlocked)
-            {
-                deviceInstancePaths.emplace(baseContainerDeviceInstancePath);
-            }
-
-            // XInput opens GUID_DEVINTERFACE_XUSB; hide that devnode whenever the whole group is selected from the parent row
-            if ((nullptr != firstChilditemData) && (!firstChilditemData->xusbDeviceInstancePath.empty()))
-            {
-                deviceInstancePaths.emplace(firstChilditemData->xusbDeviceInstancePath);
-            }
+            HidHide::HideDevice(*device, deviceInstancePaths);
+            continue;
         }
 
         // Block the individual child devices
@@ -361,7 +490,8 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
 
     // Forward the new selection to the filter driver
     FilterDriverProxy().SetBlacklist(deviceInstancePaths);
-    *pResult = 0;
+    UpdateControls();
+    m_HidHideClientDlg.UpdateGroupTabs();
 }
 
 void CBlacklistDlg::OnBnClickedCheckFilter()
@@ -380,4 +510,201 @@ void CBlacklistDlg::OnBnClickedCheckEnable()
 {
     TRACE_ALWAYS(L"");
     FilterDriverProxy().SetActive(0 != (m_Enable.GetCheck() & BST_CHECKED));
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::ShowGroupMenu(HidHide::DevicePaths const& device, CPoint point)
+{
+    TRACE_ALWAYS(L"");
+    auto const& groups{ m_HidHideClientDlg.Groups() };
+
+    // Menu item id zero indicates no selection was made
+    CMenu menu;
+    if (FALSE == menu.CreatePopupMenu()) THROW_WIN32_LAST_ERROR;
+    for (size_t index{}; (index < groups.size()); index++)
+    {
+        AppendMenuItem(menu, (HidHide::GroupContainsDevice(groups.at(index), device) ? MF_CHECKED : MF_UNCHECKED), (index + 1), MenuLabel(groups.at(index).name));
+    }
+    if (!groups.empty()) menu.AppendMenuW(MF_SEPARATOR);
+    AppendMenuItem(menu, MF_ENABLED, (groups.size() + 1), HidHide::StringTable(IDS_MENU_GROUP_NEW));
+
+    auto const selected{ static_cast<size_t>(menu.TrackPopupMenu((TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON), point.x, point.y, this)) };
+    if (0 == selected) return;
+    if (groups.size() < selected)
+    {
+        m_HidHideClientDlg.CreateGroup(&device);
+    }
+    else
+    {
+        m_HidHideClientDlg.SetGroupMembership((selected - 1), device, !HidHide::GroupContainsDevice(groups.at(selected - 1), device));
+        FillTree();
+    }
+}
+
+void CBlacklistDlg::OnBnClickedButtonGroups()
+{
+    TRACE_ALWAYS(L"");
+    if (auto const device{ DeviceFromTreeItem(m_Blacklist.GetSelectedItem()) }; device) ShowGroupMenu(*device, MenuLocation(m_Groups));
+}
+
+void CBlacklistDlg::OnBnClickedCheckGroupHide()
+{
+    TRACE_ALWAYS(L"");
+    if (AllDevices != m_GroupIndex) ToggleGroup(m_GroupIndex);
+}
+
+void CBlacklistDlg::OnBnClickedButtonGroupAdd()
+{
+    TRACE_ALWAYS(L"");
+    if (AllDevices == m_GroupIndex) return;
+
+    // Offer the devices listed on the devices tab that aren't in the group yet
+    // Be sure to use a copy as the list may be refreshed while the menu is shown
+    auto const blacklist{ FilterDriverProxy().GetBlacklist() };
+    std::vector<HidHide::DevicePaths> devices;
+    CMenu menu;
+    if (FALSE == menu.CreatePopupMenu()) THROW_WIN32_LAST_ERROR;
+    for (auto const& entry : m_BlacklistItemData)
+    {
+        auto const device{ DevicePathsFromEntry(entry.second) };
+        if (HidHide::GroupContainsDevice(m_HidHideClientDlg.Groups().at(m_GroupIndex), device)) continue;
+        if (!PassesFilters(entry.second, HidHide::DeviceHiddenState(device, blacklist))) continue;
+        devices.emplace_back(device);
+        AppendMenuItem(menu, MF_ENABLED, devices.size(), MenuLabel(entry.first));
+    }
+    if (devices.empty()) AppendMenuItem(menu, MF_GRAYED, 0, HidHide::StringTable(IDS_MENU_GROUP_NO_DEVICES));
+
+    auto const point{ MenuLocation(m_GroupAdd) };
+    auto const selected{ static_cast<size_t>(menu.TrackPopupMenu((TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON), point.x, point.y, this)) };
+    if ((0 == selected) || (devices.size() < selected)) return;
+    m_HidHideClientDlg.SetGroupMembership(m_GroupIndex, devices.at(selected - 1), true);
+    FillTree();
+}
+
+void CBlacklistDlg::OnBnClickedButtonGroupRemove()
+{
+    TRACE_ALWAYS(L"");
+    if (AllDevices == m_GroupIndex) return;
+    if (auto const device{ DeviceFromTreeItem(m_Blacklist.GetSelectedItem()) }; device)
+    {
+        m_HidHideClientDlg.SetGroupMembership(m_GroupIndex, *device, false);
+        FillTree();
+    }
+}
+
+void CBlacklistDlg::OnBnClickedButtonGroupRename()
+{
+    TRACE_ALWAYS(L"");
+    if (AllDevices != m_GroupIndex) m_HidHideClientDlg.RenameGroup(m_GroupIndex);
+}
+
+void CBlacklistDlg::OnBnClickedButtonGroupDelete()
+{
+    TRACE_ALWAYS(L"");
+    if (AllDevices != m_GroupIndex) m_HidHideClientDlg.DeleteGroup(m_GroupIndex);
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnTvnSelChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
+{
+    TRACE_ALWAYS(L"");
+    auto const deviceSelected{ nullptr != reinterpret_cast<NMTREEVIEWW*>(pNMHDR)->itemNew.hItem };
+    m_Groups.EnableWindow(deviceSelected);
+    m_GroupRemove.EnableWindow(deviceSelected);
+    *pResult = 0;
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnContextMenu(CWnd* pWnd, CPoint point)
+{
+    TRACE_ALWAYS(L"");
+    if ((nullptr == pWnd) || (pWnd->GetSafeHwnd() != m_Blacklist.GetSafeHwnd()))
+    {
+        CDialogEx::OnContextMenu(pWnd, point);
+        return;
+    }
+
+    // Use the device below the mouse pointer or, when using the keyboard, the device selected
+    auto hItem{ m_Blacklist.GetSelectedItem() };
+    if ((-1 == point.x) && (-1 == point.y))
+    {
+        CRect rect{};
+        if ((nullptr == hItem) || (FALSE == m_Blacklist.GetItemRect(hItem, &rect, TRUE))) return;
+        point = CPoint(rect.left, rect.bottom);
+        m_Blacklist.ClientToScreen(&point);
+    }
+    else
+    {
+        auto location{ point };
+        m_Blacklist.ScreenToClient(&location);
+        hItem = m_Blacklist.HitTest(location);
+        if (nullptr == hItem) return;
+        m_Blacklist.SelectItem(hItem);
+    }
+    if (auto const device{ DeviceFromTreeItem(hItem) }; device) ShowGroupMenu(*device, point);
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnTvnBeginDragTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResult)
+{
+    TRACE_ALWAYS(L"");
+    *pResult = 0;
+    m_DraggedDevice = DeviceFromTreeItem(reinterpret_cast<NMTREEVIEWW*>(pNMHDR)->itemNew.hItem);
+    if (m_DraggedDevice) SetCapture();
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnMouseMove(UINT nFlags, CPoint point)
+{
+    TRACE_PERFORMANCE(L"");
+    if (m_DraggedDevice)
+    {
+        ClientToScreen(&point);
+        ::SetCursor(::LoadCursorW(nullptr, (m_HidHideClientDlg.HighlightDropTab(point) ? IDC_HAND : IDC_NO)));
+        return;
+    }
+    CDialogEx::OnMouseMove(nFlags, point);
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnLButtonUp(UINT nFlags, CPoint point)
+{
+    TRACE_ALWAYS(L"");
+    if (m_DraggedDevice)
+    {
+        // Releasing the capture ends the drag operation
+        auto const device{ *m_DraggedDevice };
+        ClientToScreen(&point);
+        ::ReleaseCapture();
+        m_HidHideClientDlg.DropDevice(device, point);
+        return;
+    }
+    CDialogEx::OnLButtonUp(nFlags, point);
+}
+
+_Use_decl_annotations_
+void CBlacklistDlg::OnCaptureChanged(CWnd* pWnd)
+{
+    TRACE_ALWAYS(L"");
+    if (m_DraggedDevice)
+    {
+        m_DraggedDevice.reset();
+        m_HidHideClientDlg.ClearDropTab();
+    }
+    CDialogEx::OnCaptureChanged(pWnd);
+}
+
+void CBlacklistDlg::OnCancel()
+{
+    TRACE_ALWAYS(L"");
+
+    // Escape cancels a drag operation; otherwise ignore it as the base class would hide this tab page
+    if (m_DraggedDevice) ::ReleaseCapture();
+}
+
+void CBlacklistDlg::OnOK()
+{
+    TRACE_ALWAYS(L"");
+
+    // Ignore the enter key as the base class would hide this tab page
 }

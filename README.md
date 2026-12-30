@@ -92,6 +92,12 @@ The expanded list may mark entries as *absent* or *denied*. *absent* entries app
 These are residual entries in the caches of the operating system, and can be cleaned-up using utilities like *Device Cleanup Tool*.
 *denied* entries appear for hidden devices when the configuration utility itself is not whilelisted.
 
+Devices that belong together can be put in a named group. Press the *+* tab to create a group, and add devices to it with *Add*,
+with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. The check box on a
+group tab hides or shows all devices in the group at once, and is marked as mixed when only some of them are hidden. A device can
+be in several groups. All tabs show the same devices as hidden, and removing a device from a group or deleting a group doesn't
+change whether a device is hidden. Groups are stored per Windows user.
+
 ## Package integration
 
 Installation packages and third-party applications can rely on the following two registry keys.
