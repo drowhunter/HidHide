@@ -40,8 +40,11 @@ public:
     // Hide all devices in the group, or show them when they are all hidden already
     void ToggleGroup(_In_ size_t groupIndex);
 
+    // Get all devices
+    std::vector<HidHide::DevicePaths> Devices() const;
+
     // Determine how much of the group is hidden and if there are any devices in it
-    std::pair<HidHide::HiddenState, bool> GroupState(_In_ HidHide::DeviceGroup const& group);
+    std::pair<HidHide::HiddenState, bool> GroupState(_In_ HidHide::DeviceGroup const& group) const;
 
 private:
 
@@ -68,17 +71,22 @@ private:
     // Get the device the tree item belongs to (if any)
     std::optional<HidHide::DevicePaths> DeviceFromTreeItem(HTREEITEM hItem) const;
 
-    // Get all devices
-    std::vector<HidHide::DevicePaths> Devices() const;
-
     // Is the entry shown, considering the filter check-boxes?
     bool PassesFilters(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry, HidHide::HiddenState state) const;
 
     // Is the device, or the part of the device, the tree item represents currently connected?
     bool TreeItemPresent(HTREEITEM hItem) const;
 
-    // Let the icon of a top-level tree item reflect the check-boxes of its children
-    void UpdateTreeItemIcon(HTREEITEM hParent);
+    // Change the check-box of a tree item, without processing it as a change made by the user
+    void SetTreeItemChecked(HTREEITEM hItem, bool checked);
+    bool TreeItemChecked(HTREEITEM hItem) const;
+
+    // Let the icons reflect which devices are actually hidden
+    void UpdateTreeIcons();
+
+    // Forward the check-boxes to the filter driver, or to the group shown
+    void ProcessAllDevicesSelection();
+    void ProcessGroupSelection();
 
     // Is the entry left out because it is disconnected?
     bool FilteredAsDisconnected(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry) const;
@@ -102,6 +110,9 @@ private:
 
     // The device being dragged (if any)
     std::optional<HidHide::DevicePaths> m_DraggedDevice;
+
+    // Is a check-box being changed by the dialog itself?
+    bool m_UpdatingCheckBoxes;
 
     // Is the filter check-box located above the one for gaming devices?
     bool m_FilterOnTop;

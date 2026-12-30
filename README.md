@@ -97,9 +97,12 @@ These are residual entries in the caches of the operating system, and can be cle
 
 Devices that belong together can be put in a named group. Press the *+* tab to create a group, and add devices to it with *Add*,
 with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. The check box on a
-group tab hides or shows all devices in the group at once, and is marked as mixed when only some of them are hidden. A device can
-be in several groups. All tabs show the same devices as hidden, and removing a device from a group or deleting a group doesn't
-change whether a device is hidden. Groups are stored per Windows user.
+group tab hides or shows all devices in the group at once, and is marked as mixed when the group hides only some of them.
+
+A device can be in several groups, and is hidden only when all of these groups hide it. On a group tab the check boxes tell what
+that group hides, while the eye tells whether the device is actually hidden. Hiding or showing a device on the *Devices* tab applies
+to all groups it is in. Adding a device to a group doesn't hide or show it. Removing it, or deleting the group, leaves the decision
+to the remaining groups, and leaves the device as it is when there are none. Groups are stored per Windows user.
 
 ## Package integration
 

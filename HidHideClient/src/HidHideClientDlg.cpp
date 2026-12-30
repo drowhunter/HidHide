@@ -212,8 +212,8 @@ void CHidHideClientDlg::CreateGroup(HidHide::DevicePaths const* device)
     if (IDOK != dlg.DoModal()) return;
 
     // The new group takes the place of the plus tab
-    HidHide::DeviceGroup group{ dlg.Name(), {} };
-    if (nullptr != device) HidHide::AddDeviceToGroup(group, *device);
+    HidHide::DeviceGroup group{ dlg.Name(), {}, {} };
+    if (nullptr != device) HidHide::AddDeviceToGroup(group, *device, FilterDriverProxy().GetBlacklist());
     auto const tabIndex{ TabPlus() };
     m_DeviceGroups.emplace_back(group);
     HidHide::SaveDeviceGroups(m_DeviceGroups);
@@ -242,9 +242,9 @@ void CHidHideClientDlg::DeleteGroup(size_t groupIndex)
     // Move away from the group before deleting it
     SelectTab(TabDevices);
     m_DeviceGroups.erase(std::begin(m_DeviceGroups) + groupIndex);
-    HidHide::SaveDeviceGroups(m_DeviceGroups);
+    ApplyGroups();
     if (FALSE == m_TabApplication.DeleteItem(TabFirstGroup + static_cast<int>(groupIndex))) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    UpdateGroupTabs();
+    m_BlacklistDlg.ShowGroup(CBlacklistDlg::AllDevices);
 }
 
 _Use_decl_annotations_
@@ -252,9 +252,40 @@ void CHidHideClientDlg::SetGroupMembership(size_t groupIndex, HidHide::DevicePat
 {
     TRACE_ALWAYS(L"");
     auto& group{ m_DeviceGroups.at(groupIndex) };
-    if (member) HidHide::AddDeviceToGroup(group, device); else HidHide::RemoveDeviceFromGroup(group, device);
-    HidHide::SaveDeviceGroups(m_DeviceGroups);
+    if (member) HidHide::AddDeviceToGroup(group, device, FilterDriverProxy().GetBlacklist()); else HidHide::RemoveDeviceFromGroup(group, device);
+    ApplyGroups();
     UpdateGroupTabs();
+}
+
+_Use_decl_annotations_
+void CHidHideClientDlg::SetGroupHidden(size_t groupIndex, bool hidden)
+{
+    TRACE_ALWAYS(L"");
+    HidHide::SetGroupHidden(m_DeviceGroups.at(groupIndex), hidden);
+    ApplyGroups();
+}
+
+_Use_decl_annotations_
+void CHidHideClientDlg::SetGroupSelection(size_t groupIndex, std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> const& selection)
+{
+    TRACE_ALWAYS(L"");
+    for (auto const& entry : selection) HidHide::SetGroupDeviceHidden(m_DeviceGroups.at(groupIndex), entry.first, entry.second);
+    ApplyGroups();
+}
+
+void CHidHideClientDlg::ApplyGroups()
+{
+    TRACE_ALWAYS(L"");
+    HidHide::SaveDeviceGroups(m_DeviceGroups);
+    auto blacklist{ FilterDriverProxy().GetBlacklist() };
+    HidHide::ApplyGroups(m_DeviceGroups, m_BlacklistDlg.Devices(), blacklist);
+    FilterDriverProxy().SetBlacklist(blacklist);
+}
+
+void CHidHideClientDlg::ReconcileGroups()
+{
+    TRACE_ALWAYS(L"");
+    if (HidHide::ReconcileGroups(m_DeviceGroups, m_BlacklistDlg.Devices(), FilterDriverProxy().GetBlacklist())) HidHide::SaveDeviceGroups(m_DeviceGroups);
 }
 
 void CHidHideClientDlg::UpdateGroupTabs()

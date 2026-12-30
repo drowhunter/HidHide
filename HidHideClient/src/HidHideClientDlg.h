@@ -33,13 +33,22 @@ public:
     // Ask for a new name for the group
     void RenameGroup(_In_ size_t groupIndex);
 
-    // Ask for confirmation and delete the group; this doesn't affect the devices in it
+    // Ask for confirmation and delete the group; devices that are in other groups follow these, and all others stay as they are
     void DeleteGroup(_In_ size_t groupIndex);
 
     // Add the device to the group or remove it
     void SetGroupMembership(_In_ size_t groupIndex, _In_ HidHide::DevicePaths const& device, _In_ bool member);
 
-    // Let the group tabs reflect the group names and the devices that are hidden
+    // Let the group hide or show all of its devices
+    void SetGroupHidden(_In_ size_t groupIndex, _In_ bool hidden);
+
+    // Let the group hide the parts listed for each of the devices, and show their other parts
+    void SetGroupSelection(_In_ size_t groupIndex, _In_ std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> const& selection);
+
+    // Update the groups after a device is hidden or shown by other means
+    void ReconcileGroups();
+
+    // Let the group tabs reflect the group names and what they hide
     void UpdateGroupTabs();
 
     // Highlight the tab at the screen coordinates when a device can be dropped on it; returns false when it can't
@@ -102,6 +111,9 @@ private:
     static constexpr int TabDevices     { 1 };
     static constexpr int TabFirstGroup  { 2 };
     int TabPlus() const noexcept;
+
+    // Save the groups, and hide the devices that aren't shown by any of their groups
+    void ApplyGroups();
 
     // Is it a tab on which a device can be dropped?
     bool IsDropTab(_In_ int tabIndex) const noexcept;

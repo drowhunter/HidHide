@@ -10,11 +10,13 @@
 
 namespace HidHide
 {
-    // A named collection of devices. A group only remembers which devices belong to it; whether these are hidden is solely determined by the black-list
+    // A named collection of references to devices, where each group remembers for itself whether it hides the device
+    // A device that is part of one or more groups is hidden only when all of these groups hide it
     struct DeviceGroup
     {
         std::wstring           name;
         std::set<std::wstring> deviceInstancePaths; // The human interface devices (child level) that are part of the group
+        std::set<std::wstring> hiddenPaths;         // The subset of these that the group hides
     };
 
     typedef std::vector<DeviceGroup> DeviceGroups;
@@ -51,15 +53,29 @@ namespace HidHide
     // Is the device part of the group?
     bool GroupContainsDevice(DeviceGroup const& group, DevicePaths const& device);
 
-    // Add the device to, or remove the device from the group
-    void AddDeviceToGroup(DeviceGroup& group, DevicePaths const& device);
+    // Add the device to the group; the group adopts the current state of the device, so adding it doesn't hide or show it
+    void AddDeviceToGroup(DeviceGroup& group, DevicePaths const& device, std::set<std::wstring> const& blacklist);
+
+    // Remove the device from the group
     void RemoveDeviceFromGroup(DeviceGroup& group, DevicePaths const& device);
 
-    // Hide or show all devices that are part of the group
-    void SetGroupHidden(DeviceGroup const& group, std::vector<DevicePaths> const& devices, bool hidden, std::set<std::wstring>& blacklist);
+    // Let the group hide or show all of its devices
+    void SetGroupHidden(DeviceGroup& group, bool hidden);
 
-    // Determine how much of the group is hidden (NONE when there are no devices in the group)
-    HiddenState GroupHiddenState(DeviceGroup const& group, std::vector<DevicePaths> const& devices, std::set<std::wstring> const& blacklist);
+    // Let the group hide the specified parts of the device and show the others
+    void SetGroupDeviceHidden(DeviceGroup& group, DevicePaths const& device, std::set<std::wstring> const& hiddenChildren);
+
+    // Determine how much of the device is hidden as far as the group is concerned (NONE when it isn't in the group)
+    HiddenState GroupDeviceHiddenState(DeviceGroup const& group, DevicePaths const& device);
+
+    // Determine how much of its devices the group hides (NONE when there are no devices in the group)
+    HiddenState GroupHiddenState(DeviceGroup const& group, std::vector<DevicePaths> const& devices);
+
+    // Update the black-list so that a device is hidden only when all groups it is part of hide it; devices that aren't part of any group are left as is
+    void ApplyGroups(DeviceGroups const& groups, std::vector<DevicePaths> const& devices, std::set<std::wstring>& blacklist);
+
+    // Update the groups after a device is hidden or shown by other means, in which case it applies to all groups; returns true on changes
+    bool ReconcileGroups(DeviceGroups& groups, std::vector<DevicePaths> const& devices, std::set<std::wstring> const& blacklist);
 
     // Strip leading and trailing white-spaces, and replace control characters
     std::wstring NormalizeGroupName(std::wstring const& name);

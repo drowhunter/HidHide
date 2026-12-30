@@ -257,14 +257,14 @@ BEGIN
     IDS_BUTTON_GROUP_RENAME "Re&name..."
     IDS_BUTTON_GROUP_DELETE "&Delete group"
     IDS_STATIC_GROUP_GUIDANCE 
-                            "Check the box here or on the tab to hide every device in this group. Press Add, or drag devices from the Devices tab onto a group tab. RE-CONNECT the devices afterwards for changes to take effect."
+                            "Check a box to hide devices in this group. A device stays visible (open eye) while any other group still shows it. RE-CONNECT the devices afterwards for changes to take effect."
     IDS_MENU_GROUP_NEW      "&New group..."
     IDS_MENU_GROUP_NO_DEVICES "No other devices listed on the Devices tab"
     IDS_DIALOG_GROUP_NEW    "New device group"
     IDS_DIALOG_GROUP_RENAME "Rename device group"
     IDS_STATIC_GROUP_NAME   "Name of the group:"
     IDS_STATIC_GROUP_NAME_IN_USE "There is already a group with this name."
-    IDS_STATIC_GROUP_DELETE "Delete this group? Its devices are kept, and stay hidden or visible as they are now."
+    IDS_STATIC_GROUP_DELETE "Delete this group? A device that is also in other groups will be hidden only if all of those hide it. Other devices stay as they are."
 END
 
 STRINGTABLE

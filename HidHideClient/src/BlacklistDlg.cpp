@@ -115,6 +115,7 @@ CBlacklistDlg::CBlacklistDlg(CHidHideClientDlg& hidHideClientDlg, CWnd* pParent)
     , m_BlacklistItemData{}
     , m_GroupIndex{ AllDevices }
     , m_DraggedDevice{}
+    , m_UpdatingCheckBoxes{ false }
     , m_FilterOnTop{ true }
     , m_Blacklist{}
     , m_CmNotificationHandle{}
@@ -256,6 +257,9 @@ LRESULT CBlacklistDlg::OnUserMessageRefresh(WPARAM wParam, LPARAM lParam)
 
     // Get the human interface devices and their associated model information
     m_BlacklistItemData = { HidHide::HidDevices(false) };
+
+    // Devices may have been hidden or shown by another application
+    m_HidHideClientDlg.ReconcileGroups();
     FillTree();
     if (FALSE != IsWindowVisible()) m_Blacklist.SetFocus();
 
@@ -291,12 +295,16 @@ void CBlacklistDlg::FillTree()
             continue;
         }
 
+        // The check-boxes of a group are about what the group wants, while the icon tells if the device is actually hidden
+        auto const group{ (AllDevices == m_GroupIndex) ? nullptr : &m_HidHideClientDlg.Groups().at(m_GroupIndex) };
+        auto const topLevelChecked{ (nullptr == group) ? topLevelEntryBlacklisted : (HidHide::HiddenState::ALL == HidHide::GroupDeviceHiddenState(*group, devicePaths)) };
+
         // Add the top-level entry
         TVINSERTSTRUCTW tvInsert;
         tvInsert.item.mask             = (TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_TEXT | TVIF_STATE);
         tvInsert.hParent               = nullptr;
         tvInsert.hInsertAfter          = TVI_LAST;
-        tvInsert.itemex.state          = (topLevelEntryBlacklisted ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
+        tvInsert.itemex.state          = (topLevelChecked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
         tvInsert.itemex.state         |= (std::any_of(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [](HidHide::HidDeviceInformation const& value) { return (value.present); }) ? TVIS_BOLD : 0);
         tvInsert.itemex.stateMask      = (TVIS_USERMASK | TVIS_BOLD);
         tvInsert.itemex.iImage         = static_cast<int>(anyChildEntryBlacklisted ? ICON_EYE::CLOSED : ICON_EYE::OPEN);
@@ -309,8 +317,9 @@ void CBlacklistDlg::FillTree()
         for (auto const& child : topLevelEntry.second)
         {
             auto const childEntryBlacklisted{ (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), child.deviceInstancePath)) };
+            auto const childChecked{ (nullptr == group) ? (topLevelEntryBlacklisted || childEntryBlacklisted) : (0 != group->hiddenPaths.count(child.deviceInstancePath)) };
             tvInsert.hParent               = hParent;
-            tvInsert.itemex.state          = ((topLevelEntryBlacklisted | childEntryBlacklisted) ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
+            tvInsert.itemex.state          = (childChecked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
             tvInsert.itemex.state         |= (child.present ? TVIS_BOLD : 0);
             tvInsert.itemex.stateMask      = (TVIS_USERMASK | TVIS_BOLD);
             tvInsert.itemex.iImage         = static_cast<int>(ICON_EYE::BLANK);
@@ -406,24 +415,20 @@ std::vector<HidHide::DevicePaths> CBlacklistDlg::Devices() const
 }
 
 _Use_decl_annotations_
-std::pair<HidHide::HiddenState, bool> CBlacklistDlg::GroupState(HidHide::DeviceGroup const& group)
+std::pair<HidHide::HiddenState, bool> CBlacklistDlg::GroupState(HidHide::DeviceGroup const& group) const
 {
     auto const devices{ Devices() };
     auto const anyDevice{ std::any_of(std::begin(devices), std::end(devices), [&group](HidHide::DevicePaths const& device) { return (HidHide::GroupContainsDevice(group, device)); }) };
-    return (std::make_pair(HidHide::GroupHiddenState(group, devices, FilterDriverProxy().GetBlacklist()), anyDevice));
+    return (std::make_pair(HidHide::GroupHiddenState(group, devices), anyDevice));
 }
 
 _Use_decl_annotations_
 void CBlacklistDlg::ToggleGroup(size_t groupIndex)
 {
     TRACE_ALWAYS(L"");
-    auto const& group{ m_HidHideClientDlg.Groups().at(groupIndex) };
-    auto const hide{ HidHide::HiddenState::ALL != GroupState(group).first };
-    auto deviceInstancePaths{ FilterDriverProxy().GetBlacklist() };
-    HidHide::SetGroupHidden(group, Devices(), hide, deviceInstancePaths);
-    FilterDriverProxy().SetBlacklist(deviceInstancePaths);
+    m_HidHideClientDlg.SetGroupHidden(groupIndex, (HidHide::HiddenState::ALL != GroupState(m_HidHideClientDlg.Groups().at(groupIndex)).first));
 
-    // Every tab reflects the same black-list
+    // Hiding a group may affect the devices shown on any tab
     FillTree();
 }
 
@@ -453,59 +458,96 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
     // Filter-out any event that doesn't relate to changes
     auto const checkBoxOld{ (LVIS_STATE_CHECKBOX_MASK & pNMTVItemChange.uStateOld) };
     auto const checkBoxNew{ (LVIS_STATE_CHECKBOX_MASK & pNMTVItemChange.uStateNew) };
-    if ((checkBoxOld == checkBoxNew) || (0 == checkBoxOld) || (0 == checkBoxNew)) return;
+    if ((m_UpdatingCheckBoxes) || (checkBoxOld == checkBoxNew) || (0 == checkBoxOld) || (0 == checkBoxNew)) return;
     auto const checked { (LVIS_STATE_CHECKBOX_CHECKED == (LVIS_STATE_CHECKBOX_MASK & pNMTVItemChange.uStateNew)) };
     auto const hParent { m_Blacklist.GetParentItem(pNMTVItemChange.hItem) };
     auto const topLevel{ (nullptr == hParent) };
 
-    // A top-level change is also applied to all of its children
     if (topLevel)
     {
-        if (FALSE == m_Blacklist.SetItemImage(pNMTVItemChange.hItem, static_cast<int>(checked ? ICON_EYE::CLOSED : ICON_EYE::OPEN), static_cast<int>(checked ? ICON_EYE::CLOSED : ICON_EYE::OPEN))) THROW_WIN32(ERROR_INVALID_PARAMETER);
-        for (auto hChild{ m_Blacklist.GetChildItem(pNMTVItemChange.hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
-        {
-            if (FALSE == m_Blacklist.SetItemState(hChild, ((checked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED) | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hChild, TVIS_USERMASK))), TVIS_USERMASK)) THROW_WIN32(ERROR_INVALID_PARAMETER);
-        }
+        // A top-level change is also applied to all of its children
+        for (auto hChild{ m_Blacklist.GetChildItem(pNMTVItemChange.hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild)) SetTreeItemChecked(hChild, checked);
     }
-
-    // When the child-level is checked and all other child-levels are also checked then check the top-level parent
-    if ((!topLevel) && (checked))
+    else
     {
+        // The top-level is checked only when all of its children are
         auto allChecked{ true };
-        for (auto hChild{ m_Blacklist.GetChildItem(hParent) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
-        {
-            if (LVIS_STATE_CHECKBOX_CHECKED != (LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hChild, TVIS_USERMASK)))
-            {
-                allChecked = false;
-                break;
-            }
-        }
-        if ((allChecked) && (FALSE == m_Blacklist.SetItemState(hParent, (LVIS_STATE_CHECKBOX_CHECKED | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hParent, TVIS_USERMASK))), TVIS_USERMASK))) THROW_WIN32(ERROR_INVALID_PARAMETER);
+        for (auto hChild{ m_Blacklist.GetChildItem(hParent) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild)) allChecked = (allChecked && TreeItemChecked(hChild));
+        SetTreeItemChecked(hParent, allChecked);
     }
 
-    // When the child-level is unchecked then uncheck the top-level parent
-    if ((!topLevel) && (!checked))
+    if (AllDevices == m_GroupIndex) ProcessAllDevicesSelection(); else ProcessGroupSelection();
+    UpdateTreeIcons();
+    UpdateControls();
+    m_HidHideClientDlg.UpdateGroupTabs();
+}
+
+void CBlacklistDlg::SetTreeItemChecked(HTREEITEM hItem, bool checked)
+{
+    if (checked == TreeItemChecked(hItem)) return;
+    m_UpdatingCheckBoxes = true;
+    auto const result{ m_Blacklist.SetItemState(hItem, (checked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED), LVIS_STATE_CHECKBOX_MASK) };
+    m_UpdatingCheckBoxes = false;
+    if (FALSE == result) THROW_WIN32(ERROR_INVALID_PARAMETER);
+}
+
+bool CBlacklistDlg::TreeItemChecked(HTREEITEM hItem) const
+{
+    return (LVIS_STATE_CHECKBOX_CHECKED == (LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hItem, TVIS_USERMASK)));
+}
+
+void CBlacklistDlg::UpdateTreeIcons()
+{
+    TRACE_ALWAYS(L"");
+    auto const blacklist{ FilterDriverProxy().GetBlacklist() };
+    for (auto hItem{ m_Blacklist.GetRootItem() }; (nullptr != hItem); hItem = m_Blacklist.GetNextItem(hItem, TVGN_NEXT))
     {
-        if (FALSE == m_Blacklist.SetItemState(hParent, (LVIS_STATE_CHECKBOX_UNCHECKED | (~LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hParent, TVIS_USERMASK))), TVIS_USERMASK)) THROW_WIN32(ERROR_INVALID_PARAMETER);
+        auto const device{ DeviceFromTreeItem(hItem) };
+        if (!device) continue;
+        auto const image{ static_cast<int>((HidHide::HiddenState::NONE == HidHide::DeviceHiddenState(*device, blacklist)) ? ICON_EYE::OPEN : ICON_EYE::CLOSED) };
+        int current{};
+        int currentSelected{};
+        if ((FALSE != m_Blacklist.GetItemImage(hItem, current, currentSelected)) && (image == current)) continue;
+        if (FALSE == m_Blacklist.SetItemImage(hItem, image, image)) THROW_WIN32(ERROR_INVALID_PARAMETER);
     }
+}
 
-    if (!topLevel) UpdateTreeItemIcon(hParent);
+void CBlacklistDlg::ProcessGroupSelection()
+{
+    TRACE_ALWAYS(L"");
+    std::vector<std::pair<HidHide::DevicePaths, std::set<std::wstring>>> selection;
+    for (auto hItem{ m_Blacklist.GetRootItem() }; (nullptr != hItem); hItem = m_Blacklist.GetNextItem(hItem, TVGN_NEXT))
+    {
+        auto const device{ DeviceFromTreeItem(hItem) };
+        if (!device) continue;
+        std::set<std::wstring> hiddenChildren;
+        for (auto hChild{ m_Blacklist.GetChildItem(hItem) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
+        {
+            if (TreeItemChecked(hChild)) hiddenChildren.emplace(reinterpret_cast<HidHide::HidDeviceInformation const*>(m_Blacklist.GetItemData(hChild))->deviceInstancePath);
+        }
+        selection.emplace_back(*device, hiddenChildren);
+    }
+    m_HidHideClientDlg.SetGroupSelection(m_GroupIndex, selection);
+}
+
+void CBlacklistDlg::ProcessAllDevicesSelection()
+{
+    TRACE_ALWAYS(L"");
 
     // Construct the new black-list for the filter driver
     // The tree may only show some of the devices so be sure to preserve the selection made for all others
     auto deviceInstancePaths{ FilterDriverProxy().GetBlacklist() };
-    if (AllDevices == m_GroupIndex)
+
+    // Drop the entries of devices that are no longer known to the system
+    std::set<std::wstring> known;
+    for (auto const& device : Devices())
     {
-        // Drop the entries of devices that are no longer known to the system
-        std::set<std::wstring> known;
-        for (auto const& device : Devices())
-        {
-            known.emplace(device.baseContainer);
-            known.insert(std::begin(device.xusb), std::end(device.xusb));
-            known.insert(std::begin(device.children), std::end(device.children));
-        }
-        for (auto it{ std::begin(deviceInstancePaths) }; (std::end(deviceInstancePaths) != it);) it = ((0 == known.count(*it)) ? deviceInstancePaths.erase(it) : std::next(it));
+        known.emplace(device.baseContainer);
+        known.insert(std::begin(device.xusb), std::end(device.xusb));
+        known.insert(std::begin(device.children), std::end(device.children));
     }
+    for (auto it{ std::begin(deviceInstancePaths) }; (std::end(deviceInstancePaths) != it);) it = ((0 == known.count(*it)) ? deviceInstancePaths.erase(it) : std::next(it));
+
     for (auto hItem{ m_Blacklist.GetRootItem() }; (nullptr != hItem); hItem = m_Blacklist.GetNextItem(hItem, TVGN_NEXT))
     {
         auto const device{ DeviceFromTreeItem(hItem) };
@@ -537,8 +579,9 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
 
     // Forward the new selection to the filter driver
     FilterDriverProxy().SetBlacklist(deviceInstancePaths);
-    UpdateControls();
-    m_HidHideClientDlg.UpdateGroupTabs();
+
+    // A device that is hidden or shown here is hidden or shown by all of its groups
+    m_HidHideClientDlg.ReconcileGroups();
 }
 
 void CBlacklistDlg::OnBnClickedCheckFilter()
@@ -754,16 +797,6 @@ void CBlacklistDlg::OnOK()
     TRACE_ALWAYS(L"");
 
     // Ignore the enter key as the base class would hide this tab page
-}
-
-void CBlacklistDlg::UpdateTreeItemIcon(HTREEITEM hParent)
-{
-    auto image{ static_cast<int>(ICON_EYE::OPEN) };
-    for (auto hChild{ m_Blacklist.GetChildItem(hParent) }; (nullptr != hChild); hChild = m_Blacklist.GetNextSiblingItem(hChild))
-    {
-        if (LVIS_STATE_CHECKBOX_CHECKED == (LVIS_STATE_CHECKBOX_MASK & m_Blacklist.GetItemState(hChild, TVIS_USERMASK))) image = static_cast<int>(ICON_EYE::CLOSED);
-    }
-    if (FALSE == m_Blacklist.SetItemImage(hParent, image, image)) THROW_WIN32(ERROR_INVALID_PARAMETER);
 }
 
 bool CBlacklistDlg::TreeItemPresent(HTREEITEM hItem) const
