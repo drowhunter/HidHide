@@ -76,11 +76,11 @@ when a new device is detected. The dialog offers two check boxes for filtering.
 Via *Filter-out disconnected* one can extend the list with devices that were connected earlier to the system but are
 currently not present. With *Gaming devices only* one can limit the list to game pads and joysticks only. This feature
 relies on proper information from the device vendors. Some vendors however use vendor-specific codes. Be sure to
-switch off this filter should you notice that your gaming device seems absent in the list. The filters are ignored for
-devices that are selected for hiding, so that one has a complete overview on the hidden devices.
+switch off this filter should you notice that your gaming device seems absent in the list. This filter is ignored
+for devices that are selected for hiding. Disconnected devices that are filtered-out remain hidden.
 
-A closed eye marks a device that is hidden, or partly hidden, and an open eye marks a visible one. Devices that are currently
-not connected are shown in gray.
+A closed eye marks a device that is hidden, or partly hidden, and an open eye marks a visible one. Connected devices are
+shown in bold and disconnected devices in gray.
 
 Last but not least, the *Enable device hiding* check box provides control over the *HidHide* service. When enabled it
 blocks access to the black-listed devices unless the application is explicitly white-listed. When disabled, all applications

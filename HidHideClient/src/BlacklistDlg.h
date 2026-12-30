@@ -80,6 +80,9 @@ private:
     // Let the icon of a top-level tree item reflect the check-boxes of its children
     void UpdateTreeItemIcon(HTREEITEM hParent);
 
+    // Is the entry left out because it is disconnected?
+    bool FilteredAsDisconnected(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry) const;
+
     // Let the user select the groups the device belongs to
     void ShowGroupMenu(_In_ HidHide::DevicePaths const& device, _In_ CPoint point);
 
@@ -99,6 +102,9 @@ private:
 
     // The device being dragged (if any)
     std::optional<HidHide::DevicePaths> m_DraggedDevice;
+
+    // Is the filter check-box located above the one for gaming devices?
+    bool m_FilterOnTop;
 
     // Controls
     CTreeCtrl       m_Blacklist;
