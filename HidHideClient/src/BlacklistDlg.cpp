@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "BlacklistDlg.h"
 #include "HidHideClientDlg.h"
+#include "GroupTabCtrl.h"
 #include "Utils.h"
 #include "Logging.h"
 
@@ -302,15 +303,7 @@ BOOL CBlacklistDlg::OnInitDialog()
     m_Enable.SetCheck(FilterDriverProxy().GetActive() ? BST_CHECKED : BST_UNCHECKED);
 
     // Prepare list icons
-    if (FALSE == m_ImageList.Create(16, 16, (ILC_COLOR32 | ILC_MASK), 3, 1)) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    for (auto const iconId : { IDI_ICON_BLACKLIST_EYE_BLANK, IDI_ICON_BLACKLIST_EYE_OPEN, IDI_ICON_BLACKLIST_EYE_CLOSED })
-    {
-        auto const icon{ static_cast<HICON>(::LoadImageW(AfxGetApp()->m_hInstance, MAKEINTRESOURCEW(iconId), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR)) };
-        if (nullptr == icon) THROW_WIN32_LAST_ERROR;
-        auto const index{ m_ImageList.Add(icon) };
-        ::DestroyIcon(icon);
-        if (-1 == index) THROW_WIN32(ERROR_INVALID_PARAMETER);
-    }
+    CreateIconImages({ IDI_ICON_BLACKLIST_EYE_BLANK, IDI_ICON_BLACKLIST_EYE_OPEN, IDI_ICON_BLACKLIST_EYE_CLOSED }, m_ImageList);
     m_Blacklist.SetImageList(&m_ImageList, TVSIL_NORMAL);
 
     // The images are indexed by check-box state, where the first one isn't used
@@ -440,6 +433,7 @@ void CBlacklistDlg::FillTree()
     m_Blacklist.UpdateData(TRUE);
 
     UpdateControls();
+    m_HidHideClientDlg.UpdateGroupTabs();
 }
 
 bool CBlacklistDlg::PassesFilters(HidHide::FriendlyNamesAndHidDeviceInformation::mapped_type const& entry, HidHide::HiddenState state) const
@@ -597,6 +591,7 @@ void CBlacklistDlg::OnTvnItemChangedTreeBlacklist(NMHDR* pNMHDR, LRESULT* pResul
     ProcessSelection();
     UpdateTreeIcons();
     UpdateControls();
+    m_HidHideClientDlg.UpdateGroupTabs();
 }
 
 void CBlacklistDlg::SetTreeItemChecked(HTREEITEM hItem, bool checked)

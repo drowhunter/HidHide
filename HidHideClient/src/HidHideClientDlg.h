@@ -45,6 +45,9 @@ public:
     // Update the groups after a device is hidden or shown by other means
     void ReconcileGroups();
 
+    // Let the group tabs reflect the group names and whether the groups are hidden
+    void UpdateGroupTabs();
+
     // Highlight the tab at the screen coordinates when a device can be dropped on it; returns false when it can't
     bool HighlightDropTab(_In_ CPoint point);
     void ClearDropTab();

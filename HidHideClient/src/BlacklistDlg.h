@@ -57,10 +57,10 @@ public:
     // Get all devices
     std::vector<HidHide::DevicePaths> Devices() const;
 
-private:
-
     // Determine how much of the group is hidden and if there are any devices in it
     std::pair<HidHide::HiddenState, bool> GroupState(_In_ HidHide::DeviceGroup const& group) const;
+
+private:
 
     // Hide or show all devices in the group shown
     void SetGroupHidden(_In_ bool hidden);

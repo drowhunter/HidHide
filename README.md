@@ -98,7 +98,7 @@ These are residual entries in the caches of the operating system, and can be cle
 Devices that belong together can be put in a named group. Press the *+* tab to create a group, and add devices to it with *Add*,
 with *Add to group* on the *Devices* tab, or by dragging devices from the *Devices* tab onto the group tab. Select *Hide group*
 or *Show group* on the group tab to hide or show all devices in the group at once. Neither one is selected while the group hides only
-some of them.
+some of them. The eye on the tab is closed when the group hides all of its devices, and open otherwise.
 
 A device can be in several groups, and is hidden only when all of these groups hide it. On a group tab the check boxes of the
 devices are read-only and tell what that group hides, while the eye tells whether the device is actually hidden. Individual devices

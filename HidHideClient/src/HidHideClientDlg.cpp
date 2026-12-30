@@ -71,10 +71,11 @@ BOOL CHidHideClientDlg::OnInitDialog()
 
     // Add tabs to tab-control so the height of the client rectangle is defined
     m_DeviceGroups = HidHide::LoadDeviceGroups();
-    m_TabApplication.InsertTab(TabApplications, HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_0));
-    m_TabApplication.InsertTab(TabDevices,      HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_1));
-    for (size_t index{}; (index < m_DeviceGroups.size()); index++) m_TabApplication.InsertTab((TabFirstGroup + static_cast<int>(index)), m_DeviceGroups.at(index).name);
-    m_TabApplication.InsertTab(TabPlus(),       HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_PLUS));
+    m_TabApplication.CreateIcons();
+    m_TabApplication.InsertPlainTab(TabApplications, HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_0));
+    m_TabApplication.InsertPlainTab(TabDevices,      HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_1));
+    for (size_t index{}; (index < m_DeviceGroups.size()); index++) m_TabApplication.InsertGroupTab((TabFirstGroup + static_cast<int>(index)), m_DeviceGroups.at(index).name);
+    m_TabApplication.InsertPlainTab(TabPlus(),       HidHide::StringTable(IDS_TAB_APPLICATION_HEADER_PLUS));
 
     // Determine the proper offset for the tab dialogs
     CRect clientRect;
@@ -95,7 +96,7 @@ BOOL CHidHideClientDlg::OnInitDialog()
     m_BlacklistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
     m_WhitelistDlg.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
 
-    // Have the device information at hand by the time a group is shown
+    // The icons on the group tabs depend on the device information
     if (!m_DeviceGroups.empty()) m_BlacklistDlg.Refresh();
 
     return (TRUE);
@@ -215,7 +216,7 @@ void CHidHideClientDlg::CreateGroup(HidHide::DevicePaths const* device)
     auto const tabIndex{ TabPlus() };
     m_DeviceGroups.emplace_back(group);
     HidHide::SaveDeviceGroups(m_DeviceGroups);
-    m_TabApplication.InsertTab(tabIndex, group.name);
+    m_TabApplication.InsertGroupTab(tabIndex, group.name);
     SelectTab(tabIndex);
 }
 
@@ -227,7 +228,7 @@ void CHidHideClientDlg::RenameGroup(size_t groupIndex)
     if (IDOK != dlg.DoModal()) return;
     m_DeviceGroups.at(groupIndex).name = dlg.Name();
     HidHide::SaveDeviceGroups(m_DeviceGroups);
-    m_TabApplication.RenameTab((TabFirstGroup + static_cast<int>(groupIndex)), m_DeviceGroups.at(groupIndex).name);
+    UpdateGroupTabs();
 }
 
 _Use_decl_annotations_
@@ -252,6 +253,7 @@ void CHidHideClientDlg::SetGroupMembership(size_t groupIndex, HidHide::DevicePat
     auto& group{ m_DeviceGroups.at(groupIndex) };
     if (member) HidHide::AddDeviceToGroup(group, device, FilterDriverProxy().GetBlacklist()); else HidHide::RemoveDeviceFromGroup(group, device);
     ApplyGroups();
+    UpdateGroupTabs();
 }
 
 _Use_decl_annotations_
@@ -275,6 +277,16 @@ void CHidHideClientDlg::ReconcileGroups()
 {
     TRACE_ALWAYS(L"");
     if (HidHide::ReconcileGroups(m_DeviceGroups, m_BlacklistDlg.Devices(), FilterDriverProxy().GetBlacklist())) HidHide::SaveDeviceGroups(m_DeviceGroups);
+}
+
+void CHidHideClientDlg::UpdateGroupTabs()
+{
+    TRACE_ALWAYS(L"");
+    for (size_t index{}; (index < m_DeviceGroups.size()); index++)
+    {
+        auto const& group{ m_DeviceGroups.at(index) };
+        m_TabApplication.UpdateGroupTab((TabFirstGroup + static_cast<int>(index)), group.name, (HidHide::HiddenState::ALL == m_BlacklistDlg.GroupState(group).first));
+    }
 }
 
 _Use_decl_annotations_
