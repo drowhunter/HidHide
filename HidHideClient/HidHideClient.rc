@@ -259,7 +259,7 @@ BEGIN
     IDS_BUTTON_GROUP_RENAME "Re&name..."
     IDS_BUTTON_GROUP_DELETE "&Delete group"
     IDS_STATIC_GROUP_GUIDANCE 
-                            "Use the Devices tab to hide or show single devices. A device stays visible while any other group shows it. RE-CONNECT the devices afterwards for changes to take effect."
+                            "Use the Devices tab to hide or show single devices. A device stays visible (open eye) while any other group shows it. RE-CONNECT the devices afterwards for changes to take effect."
     IDS_MENU_GROUP_NEW      "&New group..."
     IDS_MENU_GROUP_NO_DEVICES "No other devices listed on the Devices tab"
     IDS_DIALOG_GROUP_NEW    "New device group"

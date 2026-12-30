@@ -399,12 +399,16 @@ void CBlacklistDlg::FillTree()
             continue;
         }
 
+        // The check-boxes of a group are about what the group wants, while the icon tells if the device is actually hidden
+        auto const group{ (AllDevices == m_GroupIndex) ? nullptr : &m_HidHideClientDlg.Groups().at(m_GroupIndex) };
+        auto const topLevelChecked{ (nullptr == group) ? topLevelEntryBlacklisted : (HidHide::HiddenState::ALL == HidHide::GroupDeviceHiddenState(*group, devicePaths)) };
+
         // Add the top-level entry
         TVINSERTSTRUCTW tvInsert;
         tvInsert.item.mask             = (TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_TEXT | TVIF_STATE);
         tvInsert.hParent               = nullptr;
         tvInsert.hInsertAfter          = TVI_LAST;
-        tvInsert.itemex.state          = (topLevelEntryBlacklisted ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
+        tvInsert.itemex.state          = (topLevelChecked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
         tvInsert.itemex.state         |= (std::any_of(std::begin(topLevelEntry.second), std::end(topLevelEntry.second), [](HidHide::HidDeviceInformation const& value) { return (value.present); }) ? TVIS_BOLD : 0);
         tvInsert.itemex.stateMask      = (TVIS_USERMASK | TVIS_BOLD);
         tvInsert.itemex.iImage         = static_cast<int>(anyChildEntryBlacklisted ? ICON_EYE::CLOSED : ICON_EYE::OPEN);
@@ -417,8 +421,9 @@ void CBlacklistDlg::FillTree()
         for (auto const& child : topLevelEntry.second)
         {
             auto const childEntryBlacklisted{ (std::end(deviceInstancePathsBlacklisted) != std::find(std::begin(deviceInstancePathsBlacklisted), std::end(deviceInstancePathsBlacklisted), child.deviceInstancePath)) };
+            auto const childChecked{ (nullptr == group) ? (topLevelEntryBlacklisted || childEntryBlacklisted) : (0 != group->hiddenPaths.count(child.deviceInstancePath)) };
             tvInsert.hParent               = hParent;
-            tvInsert.itemex.state          = ((topLevelEntryBlacklisted || childEntryBlacklisted) ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
+            tvInsert.itemex.state          = (childChecked ? LVIS_STATE_CHECKBOX_CHECKED : LVIS_STATE_CHECKBOX_UNCHECKED);
             tvInsert.itemex.state         |= (child.present ? TVIS_BOLD : 0);
             tvInsert.itemex.stateMask      = (TVIS_USERMASK | TVIS_BOLD);
             tvInsert.itemex.iImage         = static_cast<int>(ICON_EYE::BLANK);
@@ -493,7 +498,7 @@ void CBlacklistDlg::UpdateControls()
     {
         auto const [state, anyDevice] { GroupState(m_HidHideClientDlg.Groups().at(m_GroupIndex)) };
 
-        // Neither one is selected while some devices in the group are hidden and others are visible
+        // Neither one is selected while the group hides some of its devices and shows the others
         m_GroupHide.SetCheck((anyDevice && (HidHide::HiddenState::ALL  == state)) ? BST_CHECKED : BST_UNCHECKED);
         m_GroupShow.SetCheck((anyDevice && (HidHide::HiddenState::NONE == state)) ? BST_CHECKED : BST_UNCHECKED);
         m_GroupHide.EnableWindow(anyDevice);
@@ -521,7 +526,7 @@ std::pair<HidHide::HiddenState, bool> CBlacklistDlg::GroupState(HidHide::DeviceG
 {
     auto const devices{ Devices() };
     auto const anyDevice{ std::any_of(std::begin(devices), std::end(devices), [&group](HidHide::DevicePaths const& device) { return (HidHide::GroupContainsDevice(group, device)); }) };
-    return (std::make_pair(HidHide::GroupHiddenState(group, devices, m_HidHideClientDlg.FilterDriverProxy().GetBlacklist()), anyDevice));
+    return (std::make_pair(HidHide::GroupHiddenState(group, devices), anyDevice));
 }
 
 _Use_decl_annotations_
